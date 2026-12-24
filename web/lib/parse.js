@@ -92,7 +92,9 @@ export function decimalMark(values) {
     const against = [...proof[other], ...group[mark]];
     return { mark, guessed: false, conflict: against.length ? [...proof[mark].slice(0, 2), ...against.slice(0, 2)] : null };
   }
-  // only groups of three: read them as thousands, the usual writing of money in đồng
+  if (group["."].length && group[","].length)  // 125.000 beside 125,000: either could be thousands
+    return { mark: ",", guessed: false, conflict: [...group["."].slice(0, 2), ...group[","].slice(0, 2)] };
+  // only groups of three, all written alike: read them as thousands, the usual writing of money in đồng
   const mark = group["."].length ? "," : ".";
   return { mark, guessed: group["."].length + group[","].length > 0, conflict: null };
 }
@@ -151,16 +153,19 @@ export function readOrders(text, { columns = null, order = null, decimal = null,
   const line = (i) => `dòng ${i + 2}: ${body[i].join(" | ").slice(0, 80)}`;
 
   const dayOnly = [], monthOnly = [];
+  let either = 0;
   body.forEach((r, i) => {
     const m = DMY.exec((r[at.date] ?? "").trim());
     if (m && +m[1] > 12 && +m[2] <= 12) dayOnly.push(i);
     if (m && +m[2] > 12 && +m[1] <= 12) monthOnly.push(i);
+    if (m && +m[1] <= 12 && +m[2] <= 12 && +m[1] !== +m[2]) either++;
   });
   if (!order && dayOnly.length && monthOnly.length)
     throw new TableError(`Cột ngày lẫn hai thứ tự: ${dayOnly.length} dòng chỉ đọc được theo ngày/tháng/năm, ${monthOnly.length} dòng chỉ đọc được theo tháng/ngày/năm. Tốt nhất là xuất lại tệp. Nếu vẫn đọc, chọn một thứ tự; dòng không hợp sẽ bị bỏ, và ngày như 03/04 có thể bị hiểu sai.`, header, {
       choices: [{ label: "Đọc là ngày/tháng/năm", set: { order: "dmy" } }, { label: "Đọc là tháng/ngày/năm", set: { order: "mdy" } }],
       examples: [...dayOnly.slice(0, 2), ...monthOnly.slice(0, 2)].map(line),
     });
+  const guessedOrder = !order && either > 0 && !dayOnly.length && !monthOnly.length;
   order ??= monthOnly.length && !dayOnly.length ? "mdy" : "dmy";
 
   const money = decimalMark(body.map((r) => r[at.amount] ?? ""));
@@ -176,7 +181,7 @@ export function readOrders(text, { columns = null, order = null, decimal = null,
 
   let rows = [], lines = [];
   const report = { read: body.length, kept: 0, noCustomer: 0, badDate: 0, badAmount: 0, zero: 0, refunds: 0, stray: 0, strayDropped: 0,
-    columns: at, header, order, decimal: mark, guessedDecimal: !decimal && money.guessed, guessedOrder: !dayOnly.length && !monthOnly.length, seen: null, examples: [] };
+    columns: at, header, order, decimal: mark, guessedDecimal: !decimal && money.guessed, guessedOrder, seen: null, examples: [] };
   const skip = (kind, i) => {
     report[kind]++;
     if (report.examples.length < 3 && kind !== "zero") report.examples.push({ line: i + 2, text: body[i].join(" | ").slice(0, 80), kind });

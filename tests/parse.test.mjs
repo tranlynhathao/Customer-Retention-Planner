@@ -84,3 +84,17 @@ test("trial size and average precision", () => {
 test("short column names are recognised", () => {
   assert.deepEqual(guessColumns(["khach", "ngay", "tien"]), { customer: 0, date: 1, amount: 2 });
 });
+
+test("125.000 beside 125,000 stops, either one alone is thousands", () => {
+  const file = (...amounts) => "ma khach,ngay,so tien\n" + amounts.map((a, i) => `K${i},2025-01-1${i},"${a}"`).join("\n");
+  assert.throws(() => readOrders(file("125.000", "125,000")), /hai cách/);
+  assert.equal(readOrders(file("125.000", "80.000")).rows[0][2], 125000);
+  assert.equal(readOrders(file("125,000", "80,000")).rows[0][2], 125000);
+});
+
+test("only dates that can be read two ways count as guessed", () => {
+  const file = (date) => `ma khach,ngay,so tien\nK1,${date},500\n`;
+  assert.equal(readOrders(file("2025-01-02")).report.guessedOrder, false);
+  assert.equal(readOrders(file("03/04/2025")).report.guessedOrder, true);
+  assert.equal(readOrders(file("25/04/2025")).report.guessedOrder, false);
+});

@@ -85,6 +85,24 @@ await check("R2c two ways of writing money are asked about", async () => {
   await page.waitForSelector("body[data-done=ok]");
   assert.equal(await page.evaluate(() => Math.max(...window.shopResult.customers.map((c) => c.spend365)) > 125000), true);
 });
+await check("R2c 125.000 beside 125,000 is asked about", async () => {
+  const page = await ready();
+  await drop(page, csv([...good.map((l, i) => l.replace(/,\d+$/, i % 2 ? ",125.000" : ',"125,000"'))]));
+  assert.match(await alarms(page), /125\.000[\s\S]*125,000/);
+  await page.click("#choices button:has-text('từng số')");
+  await page.waitForSelector("body[data-done=ok]");
+  assert.equal(await page.evaluate(() => Math.min(...window.shopResult.customers.map((c) => c.spend365)) >= 125000), true);
+});
+await check("another amount column is read afresh", async () => {
+  const page = await ready();
+  await drop(page, "ma_khach,ngay,so_tien,tien_do\n" + good.map((l, i) => `${l},${i % 2 ? "125.000" : '"125,000"'}`).join("\n") + "\n");
+  await page.waitForSelector("body[data-done=ok]");
+  await page.click("summary:has-text('Trang đang đọc tệp')");
+  await page.selectOption("#columns-now select[name=amount]", "3");
+  await page.click("#columns-now button");
+  await page.waitForSelector("body[data-done=error]");
+  assert.match(await alarms(page), /125,000/);
+});
 await check("R2d two date orders in one file are asked about", async () => {
   const page = await ready();
   await drop(page, csv([...good, "K1,03/25/2025,500", "K2,25/03/2025,500"]));

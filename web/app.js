@@ -18,7 +18,7 @@ let worker, text = null, state = null, isSample = false;
 let options = {};          // how the current file is to be read, where the owner has said
 let ticket = 0;            // whatever was started before the latest file is ignored
 const touched = new Set(); // which of the pre-filled numbers the owner has replaced
-const studyReady = fetch("data/study.json").then((r) => r.json());
+const studyReady = fetch("data/study.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 function run() {
   worker?.terminate();
@@ -68,6 +68,7 @@ function fillReading(form, header, at, order, decimal) {
     pick("Thứ tự ngày", "order", [["", "tự nhận"], ["dmy", "ngày/tháng/năm"], ["mdy", "tháng/ngày/năm"]], order),
     pick("Phần lẻ của số tiền", "decimal", [["", "tự nhận"], [".", "sau dấu chấm"], [",", "sau dấu phẩy"], ["mixed", "xét từng số"]], decimal),
     el("button", { className: "button primary", textContent: "Đọc lại" }));
+  form.dataset.was = JSON.stringify({ date: String(at.date), amount: String(at.amount), order: form.elements.order.value, decimal: form.elements.decimal.value });
 }
 
 /** Everything about the previous file is dropped, including the numbers typed for it. */
@@ -192,14 +193,14 @@ function renderCaution(study) {
   const para = (bold, rest) => el("p", {}, el("b", { textContent: bold }), ` ${rest}`);
   $("caution").replaceChildren(
     para("Danh sách ưu tiên tiền, không ưu tiên số người.", `Ở lần thử cuối trên cửa hàng quà tặng mẫu, ${nf.format(c.first_100_stopped * 100)} trong 100 người đầu danh sách ngừng mua, còn chọn bừa là khoảng ${nf.format(c.stopped * 100)}.`
-      + (own ? ` Thử lại trên tệp này: ${nf.format(own.gone_among_calls * 100)} trong 100, chọn bừa khoảng ${nf.format(share * 100)}.` : "")),
+      + (own ? ` Thử lại trên tệp này, với mọi khách: ${nf.format(own.gone_among_calls * 100)} trong 100, chọn bừa khoảng ${nf.format(share * 100)}.` : "")),
     para("Xác suất đang hơi cao.", `Cũng ở lần thử đó, trang đoán trung bình ${pct(c.mean_probability)} khách sẽ ngừng mua, thật ra là ${pct(c.stopped)}. Vì vậy lãi kỳ vọng cũng nghiêng về phía cao.`));
 }
 
 function drawCurve(plan, worth) {
   const all = pool(), n = all.length;
   const holder = $("curve");
-  if (!n) return holder.replaceChildren();
+  if (!n) { $("curve-note").textContent = ""; return holder.replaceChildren(); }
   const sum = [0];
   for (const c of all) sum.push(sum[sum.length - 1] + gainOf(c, plan));
   const W = Math.max(300, holder.clientWidth), H = 190, L = 8, R = 8, T = 22, B = 22;
@@ -302,6 +303,7 @@ function renderTrial(plan) {
 async function show() {
   const mine = ticket, study = await studyReady;
   if (mine !== ticket) return;
+  if (!study) return fail("Trang chưa tải được số liệu kiểm chứng nên không hiện danh sách. Hãy tải lại trang rồi mở tệp lần nữa.");
   const r = state.report;
   document.body.classList.remove("busy");
   $("problem").hidden = true;
@@ -317,12 +319,13 @@ async function show() {
   const unread = r.noCustomer + r.badDate + r.badAmount;
   if (unread >= 0.05 * r.read) warnings.push(`${nf.format(unread)} dòng trong ${nf.format(r.read)} không đọc được và không được tính, nên danh sách có thể sai. Ví dụ: ${r.examples.map((e) => `dòng ${e.line}: "${e.text}"`).join("; ")}.`);
   else if (unread) warnings.push(`${nf.format(unread)} dòng không đọc được, ví dụ dòng ${r.examples[0].line}: "${r.examples[0].text}".`);
+  if (r.guessedOrder) warnings.push("Ngày nào trong tệp cũng đọc được theo hai thứ tự. Trang đang đọc là ngày/tháng/năm; nếu tệp viết tháng trước, hãy đổi ở mục “Trang đang đọc tệp thế nào?”.");
   if (r.stray && !r.strayDropped) warnings.push(`Đang giữ ${nf.format(r.stray)} dòng có ngày ở tương lai hoặc cách xa phần còn lại, theo bạn chọn.`);
   $("warnings").hidden = !warnings.length;
   $("warnings").replaceChildren(...warnings.map((w) => el("p", { textContent: w })));
 
   const col = (i) => r.header[i] || `cột ${i + 1}`;
-  $("reading-note").textContent = `Mã khách lấy từ cột “${col(r.columns.customer)}”, ngày từ “${col(r.columns.date)}” (${r.order === "mdy" ? "tháng/ngày/năm" : "ngày/tháng/năm"}${r.guessedOrder ? ", tệp không có ngày nào phân biệt được hai thứ tự" : ""}), số tiền từ “${col(r.columns.amount)}”. Dòng đầu đọc được: “${r.seen.date}” là ngày ${date(r.seen.day)}, “${r.seen.amount}” là ${money(r.seen.value)}.${r.guessedDecimal ? " Nhóm ba chữ số được hiểu là hàng nghìn." : ""}`;
+  $("reading-note").textContent = `Mã khách lấy từ cột “${col(r.columns.customer)}”, ngày từ “${col(r.columns.date)}” (${r.order === "mdy" ? "tháng/ngày/năm" : "ngày/tháng/năm"}), số tiền từ “${col(r.columns.amount)}”. Dòng đầu đọc được: “${r.seen.date}” là ngày ${date(r.seen.day)}, “${r.seen.amount}” là ${money(r.seen.value)}.${r.guessedDecimal ? " Nhóm ba chữ số được hiểu là hàng nghìn." : ""}`;
   fillReading($("columns-now"), r.header, r.columns, r.order, r.decimal);
 
   if (!touched.has("cost")) $("plan").elements.cost.value = state.typicalAmount >= 10000 ? 5000 : 2;
@@ -384,7 +387,10 @@ for (const type of ["dragover", "dragleave", "drop"]) document.addEventListener(
 });
 for (const id of ["columns", "columns-now"]) $(id).onsubmit = (e) => {
   e.preventDefault();
-  const f = e.target.elements;
+  const f = e.target.elements, was = JSON.parse(e.target.dataset.was);
+  // another column is read afresh, unless its reading was chosen at the same time
+  if (f.date.value !== was.date && f.order.value === was.order) f.order.value = "";
+  if (f.amount.value !== was.amount && f.decimal.value === was.decimal) f.decimal.value = "";
   // a different reading is a new question about the same file: what was chosen before is kept only if it is still on screen
   options = { columns: { customer: Number(f.customer.value), date: Number(f.date.value), amount: Number(f.amount.value) },
     order: f.order.value || null, decimal: f.decimal.value || null, outliers: options.outliers };
