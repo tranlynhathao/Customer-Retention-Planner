@@ -3,7 +3,7 @@ const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g
 const NAMES = {
   customer: ["ma khach", "ma khach hang", "khach hang", "khach", "makh", "ma kh", "customer id", "customerid", "customer", "so dien thoai", "sdt", "ten khach", "ten khach hang"],
   date: ["ngay", "ngay mua", "ngay ban", "ngay dat", "ngay dat hang", "ngay hoa don", "ngay tao", "thoi gian", "date", "order date", "invoicedate", "invoice date"],
-  amount: ["so tien", "thanh tien", "tong tien", "doanh thu", "gia tri", "gia tri don", "tong cong", "amount", "total", "revenue", "monetary"],
+  amount: ["so tien", "thanh tien", "tong tien", "doanh thu", "gia tri", "gia tri don", "tong cong", "amount", "total", "revenue", "monetary", "tien"],
 };
 
 export function splitCsv(text) {

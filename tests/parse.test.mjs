@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readOrders, parseAmount, decimalMark, parseDate } from "../web/lib/parse.js";
+import { readOrders, parseAmount, decimalMark, parseDate, guessColumns } from "../web/lib/parse.js";
 import { analyse, trialSize, averagePrecision } from "../web/lib/core.js";
 
 const day = (y, m, d) => Date.UTC(y, m - 1, d) / 86400000;
@@ -79,4 +79,8 @@ test("trial size and average precision", () => {
   assert.equal(trialSize(0.5, 0.6), 388);
   assert.equal(trialSize(0.5, 0.5), null);
   assert.ok(Math.abs(averagePrecision([1, 0, 1, 0], [4, 3, 2, 1]) - (1 + 2 / 3) / 2) < 1e-12);
+});
+
+test("short column names are recognised", () => {
+  assert.deepEqual(guessColumns(["khach", "ngay", "tien"]), { customer: 0, date: 1, amount: 2 });
 });
