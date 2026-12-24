@@ -1,0 +1,83 @@
+:root { --paper: #fbfaf6; --card: #fff; --ink: #1c2147; --soft: #5a5f7d; --line: #dedbd0; --accent: #2b3a8f; --risk: #b3421c; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+.top { background: var(--ink); color: #fff; padding: 28px 0 14px; }
+h1 { margin: 0; font-size: 34px; letter-spacing: -0.02em; }
+h2 { font-size: 23px; margin: 44px 0 14px; padding-bottom: 8px; border-bottom: 2px solid var(--ink); }
+h3 { font-size: 17px; margin: 0 0 6px; }
+.lead { margin: 4px 0 18px; font-size: 18px; color: #d9dcf2; }
+a { color: inherit; }
+.drop { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1.5px dashed #8f96c8; border-radius: 10px; padding: 14px; }
+.drop.over { background: #2b3266; border-color: #fff; }
+.drop p { margin: 0; flex: 1 1 320px; font-size: 14px; color: #d9dcf2; }
+.drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.drop input:focus-visible + .button, .drop label:focus-within { outline: 3px solid #ffd27a; }
+.button { font: inherit; font-weight: 600; cursor: pointer; border: 1.5px solid currentColor; background: transparent; color: inherit; border-radius: 8px; padding: 9px 16px; min-height: 44px; display: inline-flex; align-items: center; }
+.button.primary { background: #fff; color: var(--ink); border-color: #fff; }
+main .button { color: var(--accent); }
+main .button.primary { background: var(--accent); color: #fff; }
+:focus-visible { outline: 3px solid #d98c1f; outline-offset: 2px; }
+.status { min-height: 22px; margin: 8px 0 0; font-size: 14px; color: #d9dcf2; }
+.busy #results { opacity: 0.45; pointer-events: none; }
+.summary { color: var(--soft); font-size: 14px; margin: 16px 0 0; overflow-wrap: anywhere; }
+.problem { border: 2px solid var(--risk); border-radius: 10px; padding: 0 18px 18px; margin-top: 24px; background: var(--card); }
+.problem h2 { border: 0; margin: 14px 0 6px; color: var(--risk); }
+#columns { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.controls label, #columns label { display: flex; flex-direction: column; justify-content: end; gap: 4px; font-size: 14px; font-weight: 600; }
+input[type="number"], select { font: inherit; color: var(--ink); background: var(--card); border: 1.5px solid #b9b5a6; border-radius: 8px; padding: 8px 10px; min-height: 44px; width: 100%; }
+.inline select { width: auto; }
+.note, figcaption { font-size: 14px; color: var(--soft); max-width: 78ch; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
+.tiles div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.tiles dt { font-size: 13px; color: var(--soft); }
+.tiles dd { margin: 2px 0; font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tiles small { color: var(--soft); font-size: 12.5px; display: block; line-height: 1.35; }
+.tiles .bad dd { color: var(--risk); }
+figure { margin: 0; }
+svg polyline { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+svg .zero { stroke: #9a968a; stroke-dasharray: 4 4; }
+svg .mark { stroke: var(--risk); }
+svg circle { fill: var(--risk); }
+svg text { font-size: 12.5px; fill: var(--ink); }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 22px 0 8px; }
+table { width: 100%; border-collapse: collapse; background: var(--card); font-size: 14.5px; }
+th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12.5px; color: var(--soft); font-weight: 600; }
+.calls td:nth-child(5) { width: 40%; }
+.risk { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.bar { display: inline-block; width: 74px; height: 8px; border-radius: 4px; background: #eeebe0; overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--risk); }
+tr.nogain { color: var(--soft); }
+tr.used { background: #eef0fb; font-weight: 600; }
+.scroll { overflow-x: auto; }
+.plain td:not(:first-child) { font-variant-numeric: tabular-nums; }
+details { margin-top: 16px; }
+summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.inline { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.groups article { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.groups p { margin: 6px 0; font-size: 14.5px; }
+.groups .big { font-weight: 700; color: var(--accent); }
+.groups .advice { border-top: 1px solid var(--line); padding-top: 8px; }
+.trial p { max-width: 75ch; }
+#more { display: none; }
+footer { font-size: 13px; color: var(--soft); margin-top: 48px; padding-bottom: 32px; }
+@media (max-width: 720px) {
+  h1 { font-size: 28px; }
+  .controls, .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles dd { font-size: 24px; }
+  .drop .button { flex: 1 1 100%; justify-content: center; }
+  .calls thead { display: none; }
+  .calls, .calls tbody { display: block; background: none; }
+  .calls tr { display: grid; grid-template-columns: 30px 1fr auto; column-gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .calls td { display: block; border: 0; padding: 2px 0; }
+  .calls td:nth-child(n + 4) { grid-column: 2 / -1; width: auto; }
+  .calls td:nth-child(4)::before, .calls td:nth-child(6)::before { content: attr(data-label) ": "; color: var(--soft); }
+  .calls td[colspan] { grid-column: 1 / -1; }
+  .calls:not(.all) tr:nth-child(n + 11) { display: none; }
+  #more:not(.done):not([hidden]) { display: flex; width: 100%; justify-content: center; }
+  .row { flex-wrap: wrap; }
+  .plain { font-size: 13px; }
+}

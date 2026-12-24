@@ -1,0 +1,16 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: pip install numpy==2.5.5 scipy==1.18.1 scikit-learn==1.10.0 pytest==9.2.0
+      - run: pytest -q tests                       # includes page code against the Python reference
+      - run: node --test tests/*.test.mjs
+      - run: npm install -g playwright@1.62.1 && playwright install --with-deps chromium
+      - run: node tests/page.mjs

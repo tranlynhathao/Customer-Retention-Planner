@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sổ Gọi Khách: khách nào sắp mất, tuần này gọi ai</title>
+<meta name="description" content="Thả tệp đơn hàng, nhận danh sách khách nên gọi tuần này, kèm lý do và ước tính lời lỗ. Tệp không rời máy bạn.">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>Sổ Gọi Khách</h1>
+    <p class="lead">Khách nào sắp ngừng mua, tuần này nên gọi ai, và gọi như vậy lời hay lỗ.</p>
+    <div id="drop" class="drop">
+      <label class="button primary" for="file">Chọn tệp đơn hàng (CSV)</label>
+      <input id="file" type="file" accept=".csv,.tsv,.txt,text/csv">
+      <button id="sample" class="button">Dùng dữ liệu mẫu</button>
+      <p>Hoặc kéo tệp vào đây. Cần ba cột: <b>mã khách, ngày, số tiền</b>. Tệp được tính ngay trên máy bạn, không gửi đi đâu.
+        <a href="data/tep-thu.csv" download>Tải tệp ví dụ nhỏ</a></p>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="problem" class="problem" hidden>
+    <h2>Chưa đọc được tệp</h2>
+    <p id="problem-text"></p>
+    <form id="columns" hidden>
+      <label>Mã khách <select name="customer"></select></label>
+      <label>Ngày <select name="date"></select></label>
+      <label>Số tiền <select name="amount"></select></label>
+      <button class="button primary">Đọc lại</button>
+    </form>
+  </section>
+
+  <div id="results" hidden>
+    <p id="summary" class="summary"></p>
+
+    <section aria-labelledby="h-call">
+      <h2 id="h-call">Tuần này gọi ai</h2>
+      <form id="plan" class="controls">
+        <label>Số cuộc gọi làm được <input name="calls" type="number" min="1" step="1" value="30" inputmode="numeric"></label>
+        <label>Chi phí một cuộc <input name="cost" type="number" min="0" step="any" value="2" inputmode="decimal"></label>
+        <label>Giữ được, % người sắp đi <input name="save" type="number" min="0" max="100" step="any" value="10" inputmode="decimal"></label>
+        <label>Lãi gộp, % doanh thu <input name="margin" type="number" min="0" max="100" step="any" value="30" inputmode="decimal"></label>
+      </form>
+      <p class="note">Hai tỉ lệ cuối là <b>giả định của bạn</b>, dữ liệu đơn hàng không cho biết được. Đổi để xem lời lỗ thay đổi ra sao.</p>
+      <dl id="money" class="tiles"></dl>
+      <figure>
+        <div id="curve"></div>
+        <figcaption id="curve-note"></figcaption>
+      </figure>
+      <div class="row">
+        <h3 id="list-title"></h3>
+        <button id="download" class="button">Tải danh sách (CSV)</button>
+      </div>
+      <table class="calls">
+        <thead><tr><th>#</th><th>Mã khách</th><th>Khả năng ngừng mua</th><th>Thường chi</th><th>Vì sao</th><th>Lãi kỳ vọng</th></tr></thead>
+        <tbody id="list"></tbody>
+      </table>
+      <button id="more" class="button" type="button"></button>
+      <p class="note">Xếp theo <b>số tiền đang có nguy cơ mất</b> (khả năng ngừng mua × mức thường chi), nên khách lớn đứng trước dù khả năng đi của họ chưa phải cao nhất.</p>
+    </section>
+
+    <section aria-labelledby="h-groups">
+      <h2 id="h-groups">Các nhóm khách</h2>
+      <div id="groups" class="groups"></div>
+      <p id="gone-long" class="note"></p>
+    </section>
+
+    <section aria-labelledby="h-trust">
+      <h2 id="h-trust">Tin được đến đâu</h2>
+      <p id="trust-lead"></p>
+      <div class="scroll"><table id="trust" class="plain"></table></div>
+      <p id="trust-note" class="note"></p>
+      <label class="inline">Coi là "ngừng mua" khi không mua trong
+        <select id="horizon"><option value="">tự chọn theo dữ liệu</option><option>30</option><option>60</option><option>90</option><option>120</option><option>180</option></select> ngày tới</label>
+      <details>
+        <summary>Đã thử trên hai bộ dữ liệu công khai: máy học có hơn cách đơn giản không?</summary>
+        <div class="scroll"><table id="study" class="plain"></table></div>
+        <p class="note">Số là PR-AUC ở mốc chấm cuối, chỉ mở một lần (càng cao càng tốt). Phần khớp xác suất có tên BG/NBD là một công thức thống kê về nhịp mua, không cần dạy từ nhãn. LightGBM, mô hình máy học mạnh nhất, xếp hạng nhỉnh hơn một chút (hơn BG/NBD 0,017 trên bộ quà tặng) nhưng trên bộ đó không giúp 100 hay 500 cuộc gọi chạm tới nhiều tiền hơn một cách chắc chắn, nên trang không dùng.</p>
+      </details>
+    </section>
+
+    <section aria-labelledby="h-trial" class="trial">
+      <h2 id="h-trial">Gọi điện có giữ được khách không? Chưa ai biết</h2>
+      <p>Trang này đoán <b>ai sắp ngừng mua</b>. Nó <b>không</b> biết cuộc gọi của bạn có làm họ quay lại hay không: có người vẫn đi, có người chẳng cần gọi cũng quay lại. Muốn biết, hãy thử: chia ngẫu nhiên khách đáng gọi thành hai nửa, chỉ gọi một nửa, rồi đếm sau đó mỗi nửa còn bao nhiêu người mua.</p>
+      <p id="trial-size"></p>
+      <button id="trial-download" class="button">Tải danh sách đã chia ngẫu nhiên gọi / không gọi</button>
+    </section>
+  </div>
+</main>
+
+<footer class="wrap">
+  <p>Dữ liệu mẫu: <a href="https://archive.ics.uci.edu/dataset/502/online+retail+ii">Online Retail II</a>, Chen, D. (2012), UCI Machine Learning Repository, giấy phép <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Đã gộp theo khách và ngày, bỏ dòng thiếu mã khách và dòng phí. Đây là một cửa hàng quà tặng trực tuyến ở Anh giai đoạn 2009–2011, nhiều khách mua buôn; tiền tính bằng bảng Anh.</p>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+ "customers": 4261,
+ "folds": 3,
+ "chosen": "bgnbd",
+ "max_probability_difference": 0.0,
+ "max_value_difference": 0.0,
+ "max_backtest_metric_difference": 8.731149137020111e-11,
+ "max_baseline_difference": 1.4551915228366852e-11,
+ "different_group": 0,
+ "same_top_30_order": true,
+ "shared_in_top_200": 200
+}
