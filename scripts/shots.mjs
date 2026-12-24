@@ -8,7 +8,7 @@ const out = process.argv[2];
 const server = spawn("python3", ["-m", "http.server", "8823", "-b", "127.0.0.1", "-d", fileURLToPath(new URL("../web", import.meta.url))], { stdio: "ignore" });
 await new Promise((r) => setTimeout(r, 800));
 const browser = await chromium.launch();
-for (const [name, width, height, scale, anchor] of [["portfolio-desktop-3840x2160", 1600, 900, 2.4, null], ["portfolio-phone-390", 390, 844, 3, "#h-call"]]) {
+for (const [name, width, height, scale, anchor] of [["portfolio-desktop-3840x2160", 1968, 1107, 3840 / 1968, null], ["portfolio-phone-390", 390, 844, 3, "#h-call"]]) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
   await page.goto("http://127.0.0.1:8823/");
   await page.waitForSelector("body[data-done=ok]");

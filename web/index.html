@@ -25,28 +25,33 @@
 
 <main class="wrap">
   <section id="problem" class="problem" hidden>
-    <h2>Chưa đọc được tệp</h2>
+    <h2 id="problem-title">Chưa đọc được tệp</h2>
     <p id="problem-text"></p>
-    <form id="columns" hidden>
-      <label>Mã khách <select name="customer"></select></label>
-      <label>Ngày <select name="date"></select></label>
-      <label>Số tiền <select name="amount"></select></label>
-      <button class="button primary">Đọc lại</button>
-    </form>
+    <ul id="examples"></ul>
+    <div id="choices" class="choices"></div>
+    <form id="columns" class="reading" hidden></form>
   </section>
 
   <div id="results" hidden>
     <p id="summary" class="summary"></p>
+    <details id="reading">
+      <summary>Trang đang đọc tệp thế nào? Xem và đổi</summary>
+      <p id="reading-note" class="note"></p>
+      <form id="columns-now" class="reading"></form>
+    </details>
+    <div id="warnings" class="warnings" role="alert" hidden></div>
 
-    <section aria-labelledby="h-call">
+    <section id="call" aria-labelledby="h-call">
       <h2 id="h-call">Tuần này gọi ai</h2>
+      <p id="as-of" class="as-of"></p>
       <form id="plan" class="controls">
         <label>Số cuộc gọi làm được <input name="calls" type="number" min="1" step="1" value="30" inputmode="numeric"></label>
-        <label>Chi phí một cuộc <input name="cost" type="number" min="0" step="any" value="2" inputmode="decimal"></label>
-        <label>Giữ được, % người sắp đi <input name="save" type="number" min="0" max="100" step="any" value="10" inputmode="decimal"></label>
-        <label>Lãi gộp, % doanh thu <input name="margin" type="number" min="0" max="100" step="any" value="30" inputmode="decimal"></label>
+        <label>Chi phí một cuộc <span class="example">số ví dụ, hãy thay</span><input name="cost" type="number" min="0" step="any" value="2" inputmode="decimal"></label>
+        <label>Giữ được, % người sắp đi <span class="example">số ví dụ, hãy thay</span><input name="save" type="number" min="0" max="100" step="any" value="10" inputmode="decimal"></label>
+        <label>Lãi gộp, % doanh thu <span class="example">số ví dụ, hãy thay</span><input name="margin" type="number" min="0" max="100" step="any" value="30" inputmode="decimal"></label>
       </form>
-      <p class="note">Hai tỉ lệ cuối là <b>giả định của bạn</b>, dữ liệu đơn hàng không cho biết được. Đổi để xem lời lỗ thay đổi ra sao.</p>
+      <p id="examples-note" class="note"></p>
+      <label class="check"><input id="repeat" type="checkbox"> Chỉ xem khách đã mua từ hai ngày trở lên</label>
       <dl id="money" class="tiles"></dl>
       <figure>
         <div id="curve"></div>
@@ -56,12 +61,13 @@
         <h3 id="list-title"></h3>
         <button id="download" class="button">Tải danh sách (CSV)</button>
       </div>
+      <div id="caution" class="caution"></div>
       <table class="calls">
-        <thead><tr><th>#</th><th>Mã khách</th><th>Khả năng ngừng mua</th><th>Thường chi</th><th>Vì sao</th><th>Lãi kỳ vọng</th></tr></thead>
+        <thead><tr><th>#</th><th>Mã khách</th><th>Khả năng ngừng mua</th><th id="th-value">Chi năm qua quy ra</th><th>Vì sao</th><th>Lãi kỳ vọng</th></tr></thead>
         <tbody id="list"></tbody>
       </table>
       <button id="more" class="button" type="button"></button>
-      <p class="note">Xếp theo <b>số tiền đang có nguy cơ mất</b> (khả năng ngừng mua × mức thường chi), nên khách lớn đứng trước dù khả năng đi của họ chưa phải cao nhất.</p>
+      <p id="value-note" class="note"></p>
     </section>
 
     <section aria-labelledby="h-groups">
@@ -77,10 +83,10 @@
       <p id="trust-note" class="note"></p>
       <label class="inline">Coi là "ngừng mua" khi không mua trong
         <select id="horizon"><option value="">tự chọn theo dữ liệu</option><option>30</option><option>60</option><option>90</option><option>120</option><option>180</option></select> ngày tới</label>
-      <details>
+      <details id="study-box">
         <summary>Đã thử trên hai bộ dữ liệu công khai: máy học có hơn cách đơn giản không?</summary>
         <div class="scroll"><table id="study" class="plain"></table></div>
-        <p class="note">Số là PR-AUC ở mốc chấm cuối, chỉ mở một lần (càng cao càng tốt). Phần khớp xác suất có tên BG/NBD là một công thức thống kê về nhịp mua, không cần dạy từ nhãn. LightGBM, mô hình máy học mạnh nhất, xếp hạng nhỉnh hơn một chút (hơn BG/NBD 0,017 trên bộ quà tặng) nhưng trên bộ đó không giúp 100 hay 500 cuộc gọi chạm tới nhiều tiền hơn một cách chắc chắn, nên trang không dùng.</p>
+        <p class="note">Số là PR-AUC ở mốc chấm cuối, chỉ mở một lần (càng cao càng tốt), trong ngoặc là khoảng tin cậy 95% khi lấy mẫu lại khách ở đúng mốc đó (chưa tính chuyện mùa này khác mùa kia). Phần khớp xác suất có tên BG/NBD là một công thức thống kê về nhịp mua, không cần dạy từ nhãn. LightGBM, mô hình máy học mạnh nhất, xếp hạng nhỉnh hơn một chút (hơn BG/NBD 0,017 trên bộ quà tặng) nhưng trên bộ đó không giúp 100 hay 500 cuộc gọi chạm tới nhiều tiền hơn một cách chắc chắn, nên trang không dùng.</p>
       </details>
     </section>
 

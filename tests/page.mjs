@@ -1,28 +1,17 @@
 // The page in headless Chromium: sample data, dropped files (good and broken), 100,000 rows, two widths.
 // node tests/page.mjs [folder for screenshots]
 import assert from "node:assert/strict";
-import { execSync } from "node:child_process";
-import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
-import { createServer } from "node:http";
-import { createRequire } from "node:module";
-import { extname, join, normalize } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { cpus, totalmem, loadavg } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readOrders } from "../web/lib/parse.js";
 import { analyse } from "../web/lib/core.js";
+import { chromium, serve, WEB } from "./serve.mjs";
 
-const { chromium } = createRequire(execSync("npm root -g").toString().trim() + "/")("playwright");
-const WEB = fileURLToPath(new URL("../web", import.meta.url));
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".csv": "text/csv" };
-const server = createServer((req, res) => {
-  let file = join(WEB, normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)));
-  if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
-  if (!existsSync(file)) return res.writeHead(404).end();
-  res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
-  createReadStream(file).pipe(res);
-});
-await new Promise((r) => server.listen(0, "127.0.0.1", r));
-const base = `http://127.0.0.1:${server.address().port}/`;
-const shots = process.argv[2];
+const { server, base } = await serve();
+const record = process.argv.includes("--record");
+const shots = process.argv.slice(2).find((a) => !a.startsWith("--"));
 if (shots) mkdirSync(shots, { recursive: true });
 
 const browser = await chromium.launch();
@@ -119,4 +108,11 @@ assert.deepEqual(outside, [], "the page must not call anything outside itself");
 assert.deepEqual(uploads, [], "nothing is ever sent");
 await browser.close();
 server.close();
-console.log(JSON.stringify({ chromium: "headless", ...measured, outside_requests: 0 }));
+const run = { at: new Date().toISOString().slice(0, 19) + "Z", load_1min: Number(loadavg()[0].toFixed(1)), ...measured, outside_requests: outside.length };
+if (record) {
+  const path = fileURLToPath(new URL("../eval/browser.json", import.meta.url));
+  const old = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+  const machine = `${cpus()[0].model}, ${Math.round(totalmem() / 2 ** 30)} GB`;
+  writeFileSync(path, JSON.stringify({ written_by: "node tests/page.mjs --record", machine, browser: "headless Chromium (Playwright)", runs: [...(old.written_by ? old.runs : []), run] }, null, 1) + "\n");
+}
+console.log(JSON.stringify(run));

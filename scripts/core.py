@@ -1,4 +1,4 @@
-"""Features, labels and models. web/lib/core.js repeats the parts the page needs; tests/test_parity.py holds the two together."""
+"""Features, labels and models. web/lib/core.js repeats the parts the page needs; tests/test_core.py holds the two together."""
 import math
 import numpy as np
 

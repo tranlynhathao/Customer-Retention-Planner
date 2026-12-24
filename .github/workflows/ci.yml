@@ -1,5 +1,9 @@
 name: ci
-on: [push, pull_request]
+on:
+  push:
+    branches-ignore: [main]   # on main the pages workflow calls this one first
+  pull_request:
+  workflow_call:
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -14,3 +18,4 @@ jobs:
       - run: node --test tests/*.test.mjs
       - run: npm install -g playwright@1.62.1 && playwright install --with-deps chromium
       - run: node tests/page.mjs
+      - run: node tests/review.mjs

@@ -26,7 +26,7 @@ test("impossible dates are refused, month-first files are recognised", () => {
 
 test("wrong columns ask for a choice instead of guessing", () => {
   assert.throws(() => readOrders("a,b,c\n1,2,3\n"), (e) => e.header.length === 3);
-  assert.equal(readOrders("a,b,c\nx,1/1/2025,3\n", { customer: 0, date: 1, amount: 2 }).rows.length, 1);
+  assert.equal(readOrders("a,b,c\nx,1/1/2025,3\n", { columns: { customer: 0, date: 1, amount: 2 } }).rows.length, 1);
   assert.throws(() => readOrders("ma_khach,ngay,so_tien\n"), /Không|không/);
   assert.throws(() => readOrders("ma_khach,ngay,so_tien\nA,hôm qua,5\nB,x,6\n"), /Không đọc được/);
 });
@@ -34,6 +34,37 @@ test("wrong columns ask for a choice instead of guessing", () => {
 test("bad lines are counted, not dropped silently", () => {
   const { report } = readOrders('ma_khach,ngay,so_tien\n,1/1/2025,5\nA,??,5\nA,1/1/2025,abc\nA,1/1/2025,0\n"A, B",1/1/2025,"1,000.5"\nC,2/1/2025,3\nD,3/1/2025,4\n');
   assert.deepEqual([report.noCustomer, report.badDate, report.badAmount, report.zero, report.kept], [1, 1, 1, 1, 3]);
+});
+
+const asks = (text, pattern, options) => assert.throws(() => readOrders(text, options), (e) => pattern.test(e.message) && e.ask !== undefined);
+const lines = (extra) => "ma_khach,ngay,so_tien\n" + Array.from({ length: 40 }, (_, i) => `K${i % 9},${(i % 27) + 1}/${(i % 5) + 1}/2025,${100 + i}`).concat(extra).join("\n") + "\n";
+
+test("an unclosed quote stops the read, a proper multi-line note does not", () => {
+  assert.throws(() => readOrders(lines(['K1,"5/3/2025,5', "K2,6/3/2025,6"])), /dấu nháy/);
+  assert.throws(() => readOrders('ma_khach,ngay,so_tien\nA,"1/1/2025,5\nB,2/1/2025,6\nC,"x",7\n'), /dấu nháy/);
+  assert.equal(readOrders('ma_khach,ngay,so_tien,ghi_chu\nA,1/1/2025,5,"giao sáng,\ngọi trước"\nB,2/1/2025,6,\n').rows.length, 2);
+});
+
+test("money written two ways is asked about, then read as told", () => {
+  const text = lines(["K1,5/3/2025,99.50", "K2,6/3/2025,125.000"]);
+  asks(text, /hai cách/);
+  const amounts = (decimal) => readOrders(text, { decimal }).rows.slice(-2).map((r) => r[2]);
+  assert.deepEqual(amounts("mixed"), [99.5, 125000]);
+  assert.deepEqual(amounts("."), [99.5, 125]);
+});
+
+test("two date orders are asked about", () => {
+  const text = lines(["K1,03/25/2025,5", "K2,25/03/2025,5"]);
+  asks(text, /hai thứ tự/);
+  assert.equal(readOrders(text, { order: "dmy" }).report.badDate, 1);
+});
+
+test("stray and future dates are asked about, then dropped or kept", () => {
+  const text = lines(["K1,5/3/2099,5", "K2,5/3/1925,5"]);
+  asks(text, /2 dòng có ngày/);
+  assert.equal(readOrders(text, { outliers: "drop" }).rows.length, 40);
+  assert.equal(readOrders(text, { outliers: "keep" }).rows.length, 42);
+  asks("ma_khach,ngay,so_tien\nA,1/1/2025,5\nB,1/1/2031,5\n", /tương lai/, { today: day(2026, 1, 1) });
 });
 
 test("a short history falls back to BG/NBD without a backtest", () => {

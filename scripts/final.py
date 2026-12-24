@@ -34,7 +34,7 @@ def score(name):
     for a, b in [(chosen, m) for m in ev.METHODS if m != chosen] + [("lightgbm", "recency"), ("logistic", "recency")]:
         pairs[f"{a} - {b}"] = {k: dict(value=point[a][k] - point[b][k], ci=interval([x[a][k] - x[b][k] for x in boots]))
                                for k in ("pr_auc", "brier", "money_at_100", "money_at_500")}
-    # without the largest buyers (top 1% by average order), who are mostly resellers
+    # without the largest buyers (top 1% by average order)
     orders = np.array([r["avg_order"] for r in run["rows"]])
     small = np.flatnonzero(orders <= np.quantile(orders, 0.99))
     without = {m: {k: row[k] for k in ("pr_auc", "brier", "money_at_100", "money_at_500") if k in row}

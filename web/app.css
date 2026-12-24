@@ -63,6 +63,20 @@ summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 .groups .advice { border-top: 1px solid var(--line); padding-top: 8px; }
 .trial p { max-width: 75ch; }
 #more { display: none; }
+[hidden] { display: none !important; }
+#reading { margin-top: 8px; }
+.reading { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 8px; }
+.reading label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; }
+.reading select { width: auto; max-width: 100%; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+#examples { overflow-wrap: anywhere; font-size: 14px; }
+.warnings { border: 2px solid var(--risk); background: var(--card); border-radius: 10px; padding: 2px 14px; margin-top: 12px; overflow-wrap: anywhere; }
+.as-of { font-weight: 600; }
+.example { font-weight: 400; font-size: 12.5px; color: var(--risk); }
+.check { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+.check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+.caution { border-left: 4px solid var(--risk); background: var(--card); padding: 2px 14px; margin: 0 0 10px; }
+.caution p { margin: 8px 0; font-size: 14.5px; max-width: 80ch; }
 footer { font-size: 13px; color: var(--soft); margin-top: 48px; padding-bottom: 32px; }
 @media (max-width: 720px) {
   h1 { font-size: 28px; }
@@ -79,5 +93,11 @@ footer { font-size: 13px; color: var(--soft); margin-top: 48px; padding-bottom: 
   .calls:not(.all) tr:nth-child(n + 11) { display: none; }
   #more:not(.done):not([hidden]) { display: flex; width: 100%; justify-content: center; }
   .row { flex-wrap: wrap; }
-  .plain { font-size: 13px; }
+  .plain thead { display: none; }
+  .plain, .plain tbody, .plain tr, .plain td { display: block; width: auto; }
+  .plain tr { border-bottom: 2px solid var(--line); padding: 8px 10px; }
+  .plain td { border: 0; padding: 2px 0; display: flex; justify-content: space-between; gap: 12px; }
+  .plain td:first-child { display: block; font-weight: 700; }
+  .plain td[data-label]::before { content: attr(data-label); color: var(--soft); font-weight: 400; }
+  .plain td:empty { display: none; }
 }

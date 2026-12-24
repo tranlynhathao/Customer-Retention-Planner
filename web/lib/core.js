@@ -1,4 +1,4 @@
-// Everything the page computes. The same steps as scripts/core.py; tests/test_parity.py compares the two.
+// Everything the page computes. The same steps as scripts/core.py; tests/test_core.py compares the two.
 export const H_CHOICES = [30, 60, 90, 120, 180];
 export const ACTIVE = 365, MIN_HISTORY = 180, STEP = 30, K_GROUPS = 4;
 export const METHODS = ["recency", "rfm", "bgnbd", "logistic"];   // simplest first

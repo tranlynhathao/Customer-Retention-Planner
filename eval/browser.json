@@ -1,2 +1,31 @@
-{"machine": "Apple M1, 16 GB, shared with other jobs", "browser": "headless Chromium (Playwright)", "script": "tests/page.mjs", "outside_requests": 0,
- "runs": [{"sample_seconds": [0.77, 0.80], "rows_100000_seconds": 1.99}, {"sample_seconds": [0.85, 0.92], "rows_100000_seconds": 1.98}, {"sample_seconds": [3.04, 2.29], "rows_100000_seconds": 5.34, "note": "machine heavily loaded"}]}
+{
+ "written_by": "node tests/page.mjs --record",
+ "machine": "Apple M1, 16 GB",
+ "browser": "headless Chromium (Playwright)",
+ "runs": [
+  {
+   "at": "2026-12-24T13:08:14Z",
+   "load_1min": 54.2,
+   "sample_seconds_1440": 7.14959999999404,
+   "sample_seconds_390": 3.2925999999940396,
+   "rows_100000_seconds": 10.257,
+   "outside_requests": 0
+  },
+  {
+   "at": "2026-12-24T13:09:06Z",
+   "load_1min": 74.8,
+   "sample_seconds_1440": 2.3754000000059605,
+   "sample_seconds_390": 4.28309999999404,
+   "rows_100000_seconds": 11.206,
+   "outside_requests": 0
+  },
+  {
+   "at": "2026-12-24T13:14:43Z",
+   "load_1min": 29,
+   "sample_seconds_1440": 5.290199999988079,
+   "sample_seconds_390": 5.467199999988079,
+   "rows_100000_seconds": 10.229,
+   "outside_requests": 0
+  }
+ ]
+}
