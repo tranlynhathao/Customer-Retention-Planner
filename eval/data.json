@@ -1,0 +1,22 @@
+{
+ "online_retail": {
+  "rows_in_file": 1067371,
+  "kept_rows": 805828,
+  "dropped_not_a_product": 3673,
+  "kept_returns_and_cancellations": 17641,
+  "dropped_no_customer_id": 235287,
+  "dropped_zero_amount": 60,
+  "dropped_sheets_overlap": 22523,
+  "customers": 5875,
+  "output_rows": 39877,
+  "raw_sha256": "572e36277c2390fbfde10664750731e0a86f55e33470d91919085f0408e67bfb"
+ },
+ "cdnow": {
+  "rows_in_file": 69659,
+  "kept_rows": 69579,
+  "dropped_zero_amount": 80,
+  "customers": 23502,
+  "output_rows": 67511,
+  "raw_sha256": "94081977a983e80dff8edfa58c83a97db33ec2bdd553151987f0dd2f63aaff49"
+ }
+}
