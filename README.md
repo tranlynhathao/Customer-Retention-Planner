@@ -35,7 +35,7 @@ Without the largest 1% of buyers (by average order) the order of the methods by 
 
 ### In the browser
 
-On an Apple M1 with 16 GB that was busy with other work, headless Chromium. Every recorded run is in [eval/browser.json](eval/browser.json), written by [tests/page.mjs](tests/page.mjs) with the machine's load: in 3 runs at load averages of 29 to 75, the sample (39,877 rows) was analysed in 2.4 to 7.1 s and a file of 100,000 rows in 10 to 11 s. The page's results are compared with a Python version on the sample: same method, same call order, same groups, probabilities equal to within 0.0001 ([eval/parity.json](eval/parity.json)).
+On an Apple M1 with 16 GB that was busy with other work, headless Chromium. Every recorded run is in [eval/browser.json](eval/browser.json), written by [tests/page.mjs](tests/page.mjs) with the machine's load: in 4 runs at load averages of 9 to 75, the sample (39,877 rows) was analysed in 2.0 to 7.1 s and a file of 100,000 rows in 5 to 11 s. The page's results are compared with a Python version on the sample: same method, same call order, same groups, probabilities equal to within 0.0001 ([eval/parity.json](eval/parity.json)).
 
 ## Before the list can be trusted
 

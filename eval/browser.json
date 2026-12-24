@@ -26,6 +26,14 @@
    "sample_seconds_390": 5.467199999988079,
    "rows_100000_seconds": 10.229,
    "outside_requests": 0
+  },
+  {
+   "at": "2026-12-24T13:29:04Z",
+   "load_1min": 9,
+   "sample_seconds_1440": 2.136600000023842,
+   "sample_seconds_390": 2.0470999999940394,
+   "rows_100000_seconds": 5.291,
+   "outside_requests": 0
   }
  ]
 }
