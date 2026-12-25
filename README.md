@@ -4,9 +4,9 @@ Drop a shop's order file (customer, date, amount) and get the customer groups in
 
 **Live demo:** https://tranlynhathao.github.io/Customer-Retention-Planner/
 
-<p align="center"><img src="docs/img/demo.png" width="830" alt="The page on the sample shop, set like a yellow telephone directory. On the left, the number of calls and their cost give an expected profit. On the right, columns of customer numbers with the chance of stopping, a strip of past purchases and the reason; the thirty customers to call are ringed in blue pen and one name is crossed out."></p>
+<p align="center"><img src="docs/img/demo.png" width="830" alt="The page on the sample shop, one screen. On the left, the number of calls and their cost give an expected profit. In the middle, a table of the thirty customers to call with their purchases over two years, chance of leaving, spending and expected profit. On the right, the history and figures of the customer that is selected."></p>
 
-Each entry shows two years of that customer's purchases as solid bars, and the purchases missed at their own pace as hollow ones. Cross out a customer you already called and the next one is ringed in their place; drag along the profit curve to change how many calls to make.
+Each row shows two years of that customer's purchases as solid bars, and the purchases missed at their own pace as hollow ones. Untick a customer you already called and the next in line takes the place; drag along the profit curve to change how many calls to make.
 
 <p align="center"><img src="docs/diagrams/architecture.svg" width="830" alt="Offline, five methods are compared on earlier cutoffs of two public datasets, a selection rule is written, and the last cutoff is scored once. In the browser, the order file is read and checked, the shop's own past is replayed and the same rule picks one of four methods, which gives each customer's chance of stopping. That gives the call list, reasons, profit estimate and trial size. K-means gives the customer groups."></p>
 

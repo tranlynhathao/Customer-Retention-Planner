@@ -3,26 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#ffe64f">
-<title>The Call Book: who is about to leave, and whom to call this week</title>
-<meta name="description" content="Drop your order file and get the customers worth calling this week, with a reason for each and the profit or loss to expect. The file never leaves your computer.">
+<meta name="theme-color" content="#ffffff">
+<title>Customer Retention Planner</title>
+<meta name="description" content="Open your order file and get the customers worth calling this week, with a reason for each and the profit or loss to expect. The file never leaves your computer.">
 <link rel="icon" href="favicon.svg">
-<link rel="preload" href="fonts/firaxc800-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/firac400-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header class="top">
-  <h1>The Call Book</h1>
-  <div class="open">
-    <p class="lead">Who is about to stop buying, whom to call this week, and whether the calls would pay.</p>
-    <div id="drop" class="drop">
-      <label class="button primary" for="file">Choose an order file (CSV)</label>
-      <input id="file" type="file" accept=".csv,.tsv,.txt,text/csv">
-      <button id="sample" class="button">Use the sample shop</button>
-      <p>Or drop a file here. It needs three columns: <b>customer, date, amount</b>. Everything is worked out on your computer and nothing is sent anywhere.
-        <a href="data/small-example.csv" download>Download a small example</a></p>
-    </div>
+<header class="bar">
+  <h1>Customer Retention Planner</h1>
+  <div class="tabs" role="tablist" aria-label="Views">
+    <button type="button" role="tab" id="tab-call" aria-controls="call" aria-selected="true">Call list</button>
+    <button type="button" role="tab" id="tab-groups" aria-controls="groups-part" aria-selected="false" tabindex="-1">Groups</button>
+    <button type="button" role="tab" id="tab-trust" aria-controls="trust-part" aria-selected="false" tabindex="-1">How far to trust it</button>
+    <button type="button" role="tab" id="tab-trial" aria-controls="trial-part" aria-selected="false" tabindex="-1">Test the calls</button>
+  </div>
+  <div class="actions">
     <p id="status" class="status" role="status" aria-live="polite"></p>
+    <button type="button" id="file-open">About this file</button>
+    <button type="button" id="sample">Sample shop</button>
+    <label class="button primary" for="file">Open order file (CSV)<input id="file" type="file" accept=".csv,.tsv,.txt,text/csv"></label>
   </div>
 </header>
 
@@ -33,95 +34,122 @@
     <ul id="examples"></ul>
     <div id="choices" class="choices"></div>
     <form id="columns" class="reading" hidden></form>
+    <p class="note">A file needs three columns: customer, date, amount. <a href="data/small-example.csv" download>Download a small example</a></p>
   </section>
 
   <div id="results" hidden>
-    <nav class="tabs" aria-label="Parts of the book"><a href="#call">Whom to call</a><a href="#groups-part">Groups</a><a href="#trust-part">Can you trust it</a><a href="#trial-part">Test it</a></nav>
+    <div id="warnings" class="warnings" role="alert" hidden></div>
 
-    <section id="call" aria-labelledby="h-call">
-      <div class="running">
-        <h2 id="h-call">Whom to call this week</h2>
-        <p id="guide" aria-hidden="true"></p>
-      </div>
-      <div id="warnings" class="warnings" role="alert" hidden></div>
-      <div class="desk">
+    <div id="call" class="view" role="tabpanel" aria-labelledby="tab-call">
+      <section class="pane plan-pane" aria-labelledby="h-plan">
+        <h2 id="h-plan">This week's plan</h2>
         <form id="plan" class="controls">
-          <label class="calls-field">Calls you can make <input name="calls" type="number" min="1" step="1" value="30" inputmode="numeric"></label>
-          <label>Cost of one call <span class="example">example, put in yours</span><input name="cost" type="number" min="0" step="any" value="2" inputmode="decimal"></label>
-          <label>Won back, % of those leaving <span class="example">example, put in yours</span><input name="save" type="number" min="0" max="100" step="any" value="10" inputmode="decimal"></label>
-          <label>Gross margin, % of sales <span class="example">example, put in yours</span><input name="margin" type="number" min="0" max="100" step="any" value="30" inputmode="decimal"></label>
+          <label><span>Calls you can make</span><input name="calls" type="number" min="1" step="1" value="30" inputmode="numeric"></label>
+          <label><span>Cost of one call <i class="example">example</i></span><input name="cost" type="number" min="0" step="any" value="2" inputmode="decimal"></label>
+          <label><span>Won back, % of those leaving <i class="example">example</i></span><input name="save" type="number" min="0" max="100" step="any" value="10" inputmode="decimal"></label>
+          <label><span>Gross margin, % of sales <i class="example">example</i></span><input name="margin" type="number" min="0" max="100" step="any" value="30" inputmode="decimal"></label>
         </form>
         <dl id="money" class="money"></dl>
         <figure>
+          <h3>Running profit by number of calls</h3>
           <div id="curve"></div>
-          <figcaption id="curve-note"></figcaption>
+          <figcaption id="curve-note" class="note"></figcaption>
         </figure>
         <p id="examples-note" class="note"></p>
-        <label class="check"><input id="repeat" type="checkbox"> Only customers who bought on two days or more</label>
-      </div>
-      <div class="pages">
-        <div class="row">
-          <h3 id="list-title"></h3>
-          <button id="download" class="button">Download the list (CSV)</button>
-        </div>
-        <p id="as-of" class="as-of"></p>
-        <div id="caution" class="caution"></div>
-        <p class="key"><svg viewBox="0 0 150 18" aria-hidden="true"><path d="M0 14h150"/><path class="bought" d="M8 2v12M34 2v12M58 2v12"/><path class="missed" d="M82 3.500h5v10h-5zM106 3.500h5v10h-5zM130 3.500h5v10h-5z"/></svg> A solid bar is a purchase in the last two years. A hollow bar is one that should have happened at the customer's old pace; for frequent buyers these run together into a band. Click a customer to cross them out, say someone you called last week, and the next one is ringed instead.</p>
-        <div id="list" class="list"></div>
-        <button id="more" class="button" type="button"></button>
-        <p id="value-note" class="note"></p>
-        <p id="summary" class="note"></p>
-        <details id="reading">
-          <summary>How is the file being read? See and change</summary>
-          <p id="reading-note" class="note"></p>
-          <form id="columns-now" class="reading"></form>
-        </details>
-      </div>
-    </section>
+      </section>
 
-    <section id="groups-part" aria-labelledby="h-groups">
-      <div class="running"><h2 id="h-groups">Groups of customers</h2></div>
-      <div id="groups" class="groups"></div>
-      <p id="gone-long" class="note"></p>
-    </section>
-
-    <section id="trust-part" aria-labelledby="h-trust">
-      <div class="running"><h2 id="h-trust">How far to trust it</h2></div>
-      <div class="trust">
-        <div>
-          <div id="hundred" class="hundred"></div>
-          <p id="trust-lead"></p>
-          <label class="inline">Count a customer as gone after no purchase for
-            <select id="horizon"><option value="">chosen from the data</option><option>30</option><option>60</option><option>90</option><option>120</option><option>180</option></select> days</label>
+      <section class="pane list-pane" aria-labelledby="list-title">
+        <div class="pane-head">
+          <h2 id="list-title"></h2>
+          <label class="check"><input id="repeat" type="checkbox"> Bought on two days or more</label>
+          <button type="button" id="download">Download list (CSV)</button>
         </div>
-        <div>
-          <div class="scroll"><table id="trust" class="plain"></table></div>
-          <p id="trust-note" class="note"></p>
-          <details id="study-box">
-            <summary>Tried on two public data sets: does machine learning beat the simple ways?</summary>
-            <div class="scroll"><table id="study" class="plain"></table></div>
-            <p class="note">The numbers are PR-AUC at the final cut-off date, opened only once (higher is better). Brackets are 95% confidence intervals from resampling the customers at that date; they do not cover one season differing from another. BG/NBD is a statistical formula for buying rhythm that needs no labelled examples. LightGBM, the strongest learned model, ranks slightly better (0.017 above BG/NBD on the gift shop), but on that shop it does not reliably help 100 or 500 calls reach more money, so the page does not use it.</p>
-          </details>
+        <div class="scroll" id="list-scroll">
+          <table id="list">
+            <thead><tr>
+              <th scope="col" class="tick"><span class="sr">On this week's list</span></th>
+              <th scope="col" class="num rank">No.</th>
+              <th scope="col">Customer</th>
+              <th scope="col" class="strip"><span class="sr">Purchases over two years</span><span id="years" aria-hidden="true"></span></th>
+              <th scope="col" class="num last">Last bought</th>
+              <th scope="col" class="num">Leaving</th>
+              <th scope="col" class="num spend" id="th-spend">Spending</th>
+              <th scope="col" class="num">Expected profit</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+          <button type="button" id="more" hidden></button>
         </div>
-      </div>
-    </section>
+        <p class="key"><svg viewBox="0 0 26 14" aria-hidden="true"><path class="bought" d="M4 1v12M13 1v12M22 1v12"/></svg>bought <svg viewBox="0 0 26 14" aria-hidden="true"><path class="missed" d="M2 2h4v10H2zM11 2h4v10h-4zM20 2h4v10h-4z"/></svg>should have bought at the old pace <span id="as-of"></span></p>
+      </section>
 
-    <section id="trial-part" aria-labelledby="h-trial" class="trial">
-      <h2 id="h-trial">Do calls win customers back? Nobody knows yet</h2>
-      <div class="halves" aria-hidden="true"><p><b>Call</b><span id="half-call"></span></p><p><b>Do not call</b><span id="half-not"></span></p></div>
-      <div class="trial-text">
+      <section class="pane customer-pane" aria-labelledby="customer-name">
+        <div id="customer"></div>
+        <div class="caution">
+          <h3>Before you call</h3>
+          <div id="caution"></div>
+          <p id="value-note"></p>
+        </div>
+      </section>
+    </div>
+
+    <div id="groups-part" class="view" role="tabpanel" aria-labelledby="tab-groups" hidden>
+      <section class="pane wide-pane" aria-labelledby="h-groups">
+        <h2 id="h-groups">Groups of customers</h2>
+        <div id="groups"></div>
+        <p id="gone-long" class="note"></p>
+      </section>
+    </div>
+
+    <div id="trust-part" class="view" role="tabpanel" aria-labelledby="tab-trust" hidden>
+      <section class="pane" aria-labelledby="h-trust">
+        <h2 id="h-trust">Replayed on this file's own past</h2>
+        <div id="hundred" class="hundred"></div>
+        <p id="trust-lead"></p>
+        <label class="inline">Count a customer as gone after no purchase for
+          <select id="horizon"><option value="">chosen from the data</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option><option value="120">120 days</option><option value="180">180 days</option></select></label>
+      </section>
+      <section class="pane" aria-labelledby="h-methods">
+        <h2 id="h-methods">Methods compared on this file</h2>
+        <table id="trust" class="plain"></table>
+        <p id="trust-note" class="note"></p>
+        <h2>Tried on two public data sets: does machine learning beat the simple ways?</h2>
+        <table id="study" class="plain"></table>
+        <p class="note">PR-AUC at the final cut-off date, opened only once (higher is better). Brackets are 95% confidence intervals from resampling the customers at that date; they do not cover one season differing from another. BG/NBD is a statistical formula for buying rhythm that needs no labelled examples. LightGBM, the strongest learned model, ranks slightly better (0.017 above BG/NBD on the gift shop), but on that shop it does not reliably help 100 or 500 calls reach more money, so the page does not use it.</p>
+      </section>
+    </div>
+
+    <div id="trial-part" class="view" role="tabpanel" aria-labelledby="tab-trial" hidden>
+      <section class="pane wide-pane" aria-labelledby="h-trial">
+        <h2 id="h-trial">Do calls win customers back? Nobody knows yet</h2>
         <p>This page guesses <b>who is about to stop buying</b>. It does <b>not</b> know whether your call brings them back: some leave anyway, and some would have returned without a call. To find out, run a test: split the customers worth calling into two random halves, call only one half, then count how many in each half still buy.</p>
+        <table class="plain halves"><thead><tr><th scope="col">Half</th><th scope="col" class="num">Customers</th></tr></thead>
+          <tbody><tr><th scope="row">Call</th><td id="half-call"></td></tr><tr><th scope="row">Do not call</th><td id="half-not"></td></tr></tbody></table>
         <p id="trial-size"></p>
-        <button id="trial-download" class="button">Download the list, split at random into call / do not call</button>
-      </div>
-    </section>
+        <button type="button" id="trial-download">Download the list, split at random into call / do not call</button>
+      </section>
+    </div>
   </div>
 </main>
 
-<footer>
-  <p>Sample data: <a href="https://archive.ics.uci.edu/dataset/502/online+retail+ii">Online Retail II</a>, Chen, D. (2012), UCI Machine Learning Repository, licence <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Summed by customer and day, without the lines that lack a customer and the lines for fees. It is an online gift shop in the UK from 2009 to 2011 with many wholesale buyers; amounts are in pounds.</p>
-  <p><a href="https://github.com/tranlynhathao/Customer-Retention-Planner">Source code and how it was measured</a>. Type: Fira Sans (SIL OFL).</p>
+<footer class="bar foot">
+  <p>Everything is worked out on your computer. Nothing is sent.</p>
+  <p>Sample data: <a href="https://archive.ics.uci.edu/dataset/502/online+retail+ii">Online Retail II</a>, Chen (2012), UCI, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, summed by customer and day</p>
+  <p><a href="https://github.com/tranlynhathao/Customer-Retention-Planner">Source code and measurements</a></p>
 </footer>
+
+<dialog id="file-panel" aria-labelledby="file-title">
+  <div class="pane-head"><h2 id="file-title">About this file</h2><button type="button" id="file-close">Close</button></div>
+  <div class="prose">
+    <p id="summary"></p>
+    <h3>How it is being read</h3>
+    <p id="reading-note"></p>
+    <form id="columns-now" class="reading"></form>
+    <p class="note" id="sample-note">The sample is an online gift shop in the UK from 2009 to 2011 with many wholesale buyers; amounts are in pounds. Lines without a customer and lines for fees were left out.</p>
+    <p class="note">Your own file needs three columns: customer, date, amount. <a href="data/small-example.csv" download>Download a small example</a></p>
+  </div>
+</dialog>
+<div id="drop" class="dropping" hidden><p>Drop the order file to read it</p></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>
