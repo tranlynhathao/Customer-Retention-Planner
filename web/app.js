@@ -21,7 +21,10 @@ let options = {};          // how the current file is to be read, where the owne
 let ticket = 0;            // whatever was started before the latest file is ignored
 const touched = new Set(); // which of the pre-filled numbers the owner has replaced
 const struck = new Set();  // customers the owner has crossed out
-let circled = new Set();   // customers whose ring is already drawn
+let picked = null;         // the customer whose history is open
+const narrow = matchMedia("(max-width: 67.9375rem)"), phone = matchMedia("(max-width: 47.9375rem)");
+const PAGE = narrow.matches ? 35 : 120;
+let shown = PAGE;
 const studyReady = fetch("data/study.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 function run() {
@@ -85,7 +88,8 @@ function newFile(sampleData) {
   options = {};
   touched.clear();
   struck.clear();
-  circled = new Set();
+  picked = null;
+  shown = PAGE;
   const f = $("plan").elements;
   f.save.value = 10;
   f.margin.value = 30;
@@ -145,21 +149,26 @@ const roll = () => ($("repeat").checked ? state.customers.filter((c) => c.visits
 const pool = () => roll().filter((c) => !struck.has(c.id));
 
 const SPAN = 730; // the strips show two years
+/** The start of each year inside the strips, as a share of their width. */
+function years() {
+  const start = state.lastDay - SPAN + 1, out = [];
+  for (let y = new Date(start * 86400000).getUTCFullYear(); ; y++) {
+    const at = (Date.UTC(y, 0, 1) / 86400000 - start) / SPAN;
+    if (at > 0.97) return out;
+    if (at >= 0) out.push([y, at]);
+  }
+}
+const axis = () => years().map(([y, at]) => el("span", { textContent: y, style: `left:${(at * 100).toFixed(2)}%` }));
+
 /** Purchases as solid bars, and the ones missed at the customer's own pace as empty bars. */
 function rhythm(c) {
-  const start = state.lastDay - SPAN + 1, x = (day) => ((day - start) / SPAN) * 1000;
+  const start = state.lastDay - SPAN + 1, x = (day) => Math.min(((day - start) / SPAN) * 1000, 993);
   const last = c.days.at(-1), step = Math.max(c.gap, 1), missed = [];
   if (c.visits > 1 && step < 6 && last + step <= state.lastDay) missed.push([x(last + step), 1000 - x(last + step)]);  // too close to tell apart: one band
   else if (c.visits > 1) for (let d = last + step; d <= state.lastDay; d += step) missed.push([x(d), 8]);
   return `<svg class="rhythm" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 38H1000"/>${
     c.days.filter((d) => d >= start).map((d) => `<rect x="${x(d).toFixed(1)}" y="3" width="7" height="35"/>`).join("")}${
     missed.map(([v, w]) => `<rect class="missed" x="${v.toFixed(1)}" y="7" width="${w.toFixed(1)}" height="30"/>`).join("")}</svg>`;
-}
-
-/** A ring drawn with a ballpoint, a little different each time. */
-function ring(k) {
-  const wob = (n) => ((k * 37 + n * 53) % 11) - 5;
-  return `<svg class="ring" viewBox="0 0 200 80" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M${60 + wob(1)} ${12 + wob(2) / 2}C${130 + wob(3)} ${-4 + wob(4) / 2} ${198 + wob(5) / 3} 12 194 ${42 + wob(6)}S${120 + wob(7)} ${80 + wob(8) / 4} ${66 + wob(9)} 73S-4 ${54 + wob(10)} 7 ${32 + wob(11)}S${70 + wob(12)} 3 ${118 + wob(13)} ${9 + wob(14) / 2}"/></svg>`;
 }
 
 /** Order of calling for these settings: the expected gain is highest for the most money at risk. */
@@ -175,14 +184,13 @@ function renderPlan() {
   const waiting = ["cost", "save", "margin"].filter((n) => !touched.has(n));
   for (const n of ["cost", "save", "margin"]) $("plan").elements[n].parentElement.querySelector(".example").hidden = touched.has(n);
   $("examples-note").textContent = waiting.length
-    ? "Boxes marked “example” were filled in by the page, not taken from your file. Put in your shop's real numbers; until then the profit and loss here only illustrate. The sum also assumes that a call wins back the same share of every kind of customer."
-    : "Profit and loss follow the numbers you entered and assume that a call wins back the same share of every kind of customer.";
-  const entry = (label, value, note, extra = "") => el("div", { className: extra }, el("dt", { textContent: label }), el("dd", { textContent: value }), el("small", { textContent: note }));
+    ? "Numbers marked “example” were filled in by the page. Put in your shop's own; until then the profit only illustrates. It also assumes that a call wins back the same share of every kind of customer."
+    : "The profit assumes that a call wins back the same share of every kind of customer.";
+  const entry = (label, value, note, extra = "") => el("div", { className: extra }, el("dt", { textContent: label }), el("dd", {}, value, ...(note ? [el("small", { textContent: note })] : [])));
   $("money").replaceChildren(
     entry(total >= 0 ? "Expected profit" : "Expected loss", money(total), `after ${money(chosen.length * plan.cost)} for the calls${waiting.length ? ", with example numbers" : ""}`, total < 0 ? "first bad" : "first"),
-    entry("Customers won back", nf2.format(kept), `from ${count(chosen.length, "call")}, if the rate is right`),
-    entry("Sales at risk", money(atRisk), `among those called, over ${H} days`),
-    entry("Calls that still pay", nf.format(worth), "after that a call costs more than it earns"),
+    entry("Customers won back", nf2.format(kept), "if the rate is right"),
+    entry("Sales at risk", money(atRisk), `over ${H} days`),
   );
   drawCurve(plan, worth);
   const notWorth = chosen.filter((c) => gainOf(c, plan) <= 0).length;
@@ -190,52 +198,77 @@ function renderPlan() {
     ? `The first ${count(chosen.length, "customer")}, ${nf.format(notWorth)} of them not worth a call with these numbers`
     : `${count(chosen.length, "customer")} to call`;
   $("value-note").textContent = `Ordered by the money at risk (chance of leaving × last year's spending scaled to ${H} days), so big customers come first even when others are more likely to leave. For customers of less than a year, the total is divided by the days since the first purchase (at least ${H}) and scaled to ${H} days; for someone who bought once, this number says nothing about habit yet.`;
-  $("guide").textContent = chosen.length ? `${chosen[0].id} – ${chosen.at(-1).id}` : "";
+  $("th-spend").textContent = `Spending, ${H} days`;
+  $("years").replaceChildren(...axis());
   drawList(chosen, plan);
-  $("more").textContent = `Show all ${count(chosen.length, "customer")}`;
-  $("more").hidden = chosen.length <= 10;
   renderTrial(plan);
 }
 
-/** The directory: everyone to call is ringed, crossed-out names stay where they were, a few names follow. */
+/** Everyone in the order of calling: a tick means on this week's list, a line marks where the calls run out. */
 function drawList(chosen, plan) {
   const called = new Set(chosen.map((c) => c.id)), all = roll();
   const until = chosen.length ? all.indexOf(chosen.at(-1)) + 1 : 0;
-  const columns = Math.max(1, Math.min(5, Math.floor($("list").clientWidth / 240)));
-  const shown = all.slice(0, Math.min(200, Math.max(until, Math.min(all.length, Math.ceil((until + columns) / columns) * columns))));
-  let fresh = 0, place = 0;
-  const entries = shown.map((c, k) => {
+  const held = $("list").contains(document.activeElement) ? [document.activeElement.type, document.activeElement.closest("tr").dataset.id] : null;
+  if (!all.some((c) => c.id === picked)) picked = all[0]?.id ?? null;
+  let place = 0;
+  const rows = [];
+  all.slice(0, shown).forEach((c, k) => {
+    if (k === until && k) rows.push(el("tr", { className: "cut" }, el("td", { colSpan: phone.matches ? 5 : 8, textContent: `Not called this week with ${count(plan.calls, "call")}. Next in line:` })));
     const gain = gainOf(c, plan), call = called.has(c.id), out = struck.has(c.id);
-    const b = el("button", { type: "button", className: `entry${call ? " called" : ""}${out ? " out" : ""}${gain > 0 ? "" : " nogain"}` });
-    b.setAttribute("aria-pressed", out);
-    b.innerHTML = `<span class="who"><span class="id"><b></b>${call ? ring(k) : ""}</span><i></i><strong>${pct(c.p)}</strong></span>${rhythm(c)}<span class="why"></span><span class="gain"></span>`;
-    b.querySelector("b").textContent = c.id;
-    b.querySelector(".why").textContent = out ? "You crossed this one out. Click again to bring it back." : reasons(c);
-    if (!out) b.querySelector(".gain").append(
-      el("span", {}, `Spending per ${state.horizon} days `, el("b", { textContent: money(c.value) })),
-      el("span", {}, `Expected profit${gain > 0 ? "" : ", not worth a call"} `, el("b", { textContent: money(gain) })));
-    b.querySelector("strong").setAttribute("aria-label", `chance of leaving ${pct(c.p)}`);
-    if (call) {
-      b.dataset.place = place += 1;
-      if (!circled.has(c.id)) b.querySelector(".ring").style.setProperty("--wait", `${Math.min(fresh++, 60) * 32}ms`), b.classList.add("fresh");
-    }
-    b.onclick = () => {
-      struck[out ? "delete" : "add"](c.id);
-      renderPlan();
-      $("list").querySelectorAll(".entry")[k]?.focus({ preventScroll: true });
-    };
-    return b;
+    const tick = el("input", { type: "checkbox", checked: call });
+    tick.setAttribute("aria-label", out ? `Put ${c.id} back on the list` : call ? `Leave ${c.id} out this week` : `${c.id} is not on this week's list`);
+    tick.disabled = !call && !out;
+    tick.onchange = () => leaveOut(c.id, !out);
+    const name = el("button", { type: "button", textContent: c.id });
+    const cell = (className, ...inside) => el("td", { className }, ...inside);
+    const row = el("tr", { className: `${call ? "called" : ""}${out ? " out" : ""}${gain > 0 ? "" : " nogain"}` },
+      cell("tick", el("label", {}, tick)), cell("num rank", call ? String(place += 1) : ""), cell("id", name), cell("strip"),
+      cell("num last", c.recency ? `${count(c.recency, "day")} ago` : "that day"), cell("num", pct(c.p)), cell("num spend", money(c.value)), cell("num", money(gain)));
+    row.querySelector(".strip").innerHTML = rhythm(c);
+    row.dataset.id = c.id;
+    row.onclick = (e) => { if (!e.target.closest(".tick")) pick(c.id, true); };
+    rows.push(row);
   });
-  circled = called;
-  const per = Math.ceil(entries.length / columns);
-  $("list").replaceChildren(...Array.from({ length: columns }, (_, i) => el("div", { className: "column" }, ...entries.slice(i * per, (i + 1) * per))));
-  if (until > 200) $("list").append(el("p", { className: "rest", textContent: `${count(chosen.length - place, "more customer")} in the downloaded file.` }));
+  $("list").tBodies[0].replaceChildren(...rows);
+  $("more").hidden = all.length <= shown;
+  $("more").textContent = `Show more of ${count(all.length, "customer")}`;
+  if (held) [...$("list").tBodies[0].rows].find((r) => r.dataset.id === held[1])?.querySelector(held[0] === "checkbox" ? "input" : "button")?.focus({ preventScroll: true });
+  pick(picked);
+}
+
+function leaveOut(id, out) {
+  struck[out ? "add" : "delete"](id);
+  renderPlan();
+}
+
+/** One customer's history and figures, beside the list. */
+function pick(id, asked = false) {
+  picked = id;
+  for (const r of $("list").tBodies[0].rows) {
+    r.classList.toggle("on", r.dataset.id === id);
+    r.querySelector(".id button")?.setAttribute("aria-current", String(r.dataset.id === id));
+  }
+  const c = roll().find((x) => x.id === id), box = $("customer");
+  if (!c) return void box.replaceChildren(el("h2", { id: "customer-name", textContent: "No customer to show" }));
+  const plan = planValues(), out = struck.has(id), gain = gainOf(c, plan);
+  const facts = [["Chance of leaving", pct(c.p), "lead"], [gain > 0 ? "Expected profit of a call" : "Expected loss of a call", money(gain), "lead"], [`Spending per ${state.horizon} days`, money(c.value)],
+    ["Spent in the last year", money(c.spend365)], ["Spent in the last 90 days", money(c.spend90)], ["Days with a purchase", nf.format(c.visits)],
+    ...(c.visits > 1 ? [["Usually buys every", Math.round(Math.max(c.gap, 1)) === 1 ? "day" : `${nf.format(c.gap)} days`]] : []), ["Last bought", date(state.lastDay - c.recency)]];
+  const history = el("div", { className: "history" });
+  history.innerHTML = rhythm(c);
+  history.append(el("div", { className: "axis", ariaHidden: "true" }, ...axis()));
+  box.replaceChildren(
+    el("div", { className: "who" }, el("h2", { id: "customer-name", textContent: `Customer ${c.id}` }),
+      el("button", { type: "button", textContent: out ? "Put back" : "Leave out this week", onclick: () => { leaveOut(id, !out); box.querySelector("button").focus(); } })),
+    el("p", { className: "why", textContent: reasons(c) }), history,
+    el("dl", { className: "facts" }, ...facts.flatMap(([label, value, lead = ""]) => [el("dt", { textContent: label, className: lead }), el("dd", { textContent: value, className: lead })])));
+  if (asked && narrow.matches) document.querySelector(".customer-pane").scrollIntoView();
 }
 
 /** The cautions an owner needs before acting on the list. */
 function renderCaution(study) {
   const H = state.horizon, c = study.caution;
-  $("as-of").textContent = `The list stands as of ${date(state.lastDay)}, the last day in the file, not today. “Leaving” means no purchase in the ${H} days after that day.`;
+  $("as-of").textContent = `As of ${date(state.lastDay)}, the last day in the file, not today. Leaving: no purchase in the ${H} days after it.`;
   const own = state.test.mean?.[state.test.chosen];
   const share = own ? state.test.folds.reduce((s, f) => s + f.gone / f.customers, 0) / state.test.folds.length : 0;
   const met = own?.money_at_100, big = state.test.baseline?.biggest;
@@ -252,7 +285,7 @@ function drawCurve(plan, worth) {
   if (!n) { $("curve-note").textContent = ""; return holder.replaceChildren(); }
   const sum = [0];
   for (const c of all) sum.push(sum[sum.length - 1] + gainOf(c, plan));
-  const W = Math.max(260, holder.clientWidth), H = 170, L = 6, R = 10, T = 26, B = 22;
+  const W = Math.max(220, holder.clientWidth), H = 150, L = 6, R = 10, T = 26, B = 20;
   const lo = Math.min(0, ...sum), hi = Math.max(0, ...sum), span = hi - lo || 1;
   const x = (i) => L + ((W - L - R) * i) / n, y = (v) => T + ((H - T - B) * (hi - v)) / span;
   const step = Math.max(1, Math.floor(n / 300));
@@ -264,8 +297,8 @@ function drawCurve(plan, worth) {
     <line class="zero" x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}"/>
     <polyline points="${points.join(" ")}"/>
     <line class="mark" x1="${x(k)}" x2="${x(k)}" y1="${T - 6}" y2="${H - B}"/>
-    <circle cx="${x(k)}" cy="${y(sum[k])}" r="7"/>
-    <text x="${x(k) + dx}" y="12" text-anchor="${anchor}">you call ${nf.format(k)}: ${money(sum[k])}</text>
+    <circle cx="${x(k)}" cy="${y(sum[k])}" r="5"/>
+    <text class="now" x="${x(k) + dx}" y="13" text-anchor="${anchor}">call ${nf.format(k)}: ${money(sum[k])}</text>
     <text x="${L}" y="${H - 6}">nobody</text>
     <text x="${W - R}" y="${H - 6}" text-anchor="end">all ${nf.format(n)}: ${money(sum[n])}</text></svg>`;
   // drag along the curve to choose how many to call
@@ -284,7 +317,7 @@ function drawCurve(plan, worth) {
     addEventListener("pointercancel", stop);
   };
   $("curve-note").textContent = worth
-    ? `The running profit peaks after the first ${count(worth, "customer")}; beyond that each call costs more than it brings in. Drag along the line to change the number of calls.`
+    ? `Calls pay up to the first ${count(worth, "customer")}; beyond that each costs more than it brings in. Drag to change the number of calls.`
     : "With these numbers no call pays: each costs more than the profit it can be expected to save.";
 }
 
@@ -307,17 +340,16 @@ function renderGroups() {
     const spendShare = list.reduce((a, c) => a + c.spend365, 0) / totalSpend;
     return { list, r, v, s, name: `${when}, ${often}, ${much}`, advice, spendShare, risk: list.reduce((a, c) => a + c.p, 0) / list.length };
   }).sort((a, b) => b.spendShare - a.spendShare);
-  box.replaceChildren(...found.map((g, i) => {
-    const ad = el("article", { className: i ? "" : "lead-ad" },
-      el("h3", { textContent: g.name }),
-      el("p", { className: "big", textContent: `${count(g.list.length, "customer")} · ${pct(g.spendShare)} of last year's sales` }));
-    ad.style.flexGrow = Math.max(1, Math.round(g.spendShare * 10));
-    ad.insertAdjacentHTML("beforeend", months(g.list));
-    ad.append(
-      el("p", { textContent: `A typical one bought on ${count(Math.round(g.v), "day")}, spent ${money(g.s)} last year and was last seen ${count(Math.round(g.r), "day")} ago. Average chance of leaving: ${pct(g.risk)}.` }),
-      el("p", { className: "advice", textContent: g.advice }));
-    return ad;
-  }));
+  const titles = ["Group", "Customers", "Share of last year's sales", "Share who bought, by 30 days over two years", "Typical days with a purchase", "Typical spending last year", "Last seen", "Chance of leaving", "What to do"];
+  box.replaceChildren(el("table", { className: "plain" },
+    el("thead", {}, el("tr", {}, ...titles.map((t, k) => el("th", { scope: "col", textContent: t, className: [1, 2, 4, 5, 6, 7].includes(k) ? "num" : "" })))),
+    el("tbody", {}, ...found.map((g) => {
+      const cell = (k, text, className = "num") => { const td = el("td", { className, textContent: text }); td.dataset.label = titles[k]; return td; };
+      const strip = el("td", { className: "months-cell" });
+      strip.innerHTML = months(g.list);
+      return el("tr", {}, el("th", { scope: "row", textContent: g.name }), cell(1, nf.format(g.list.length)), cell(2, pct(g.spendShare)), strip,
+        cell(4, nf.format(Math.round(g.v))), cell(5, money(g.s)), cell(6, `${count(Math.round(g.r), "day")} ago`), cell(7, pct(g.risk)), cell(8, g.advice, "advice"));
+    }))));
 }
 
 /** Share of a group's customers who bought in each of the last 24 spells of 30 days. */
@@ -326,7 +358,7 @@ function months(list) {
   for (const c of list) for (const k of new Set(c.days.map((d) => 23 - Math.floor((state.lastDay - d) / 30)))) if (k >= 0) count[k]++;
   const top = Math.max(...count, 1);
   return `<svg class="months" viewBox="0 0 240 44" preserveAspectRatio="none" role="img" aria-label="Share of the group that bought in each spell of 30 days over two years; the highest is ${pct(top / list.length)}">${
-    count.map((v, k) => `<rect x="${k * 10 + 1}" y="${(43 - (v / top) * 42).toFixed(1)}" width="7" height="${((v / top) * 42 + 1).toFixed(1)}"/>`).join("")}</svg><small>Share who bought in each spell of 30 days over two years; the tallest bar is ${pct(top / list.length)}.</small>`;
+    count.map((v, k) => `<rect x="${k * 10 + 1}" y="${(43 - (v / top) * 42).toFixed(1)}" width="7" height="${((v / top) * 42 + 1).toFixed(1)}"/>`).join("")}</svg><small class="note">tallest bar ${pct(top / list.length)}</small>`;
 }
 
 function renderTrust() {
@@ -372,8 +404,8 @@ function renderTrial(plan) {
   const { group, everyone, worth, keep, after } = trialData(plan);
   const n = trialSize(keep, after), H = state.horizon;
   const p = $("trial-size");
-  $("half-call").textContent = count(Math.ceil(group.length / 2), "customer");
-  $("half-not").textContent = count(Math.floor(group.length / 2), "customer");
+  $("half-call").textContent = nf.format(Math.ceil(group.length / 2));
+  $("half-not").textContent = nf.format(Math.floor(group.length / 2));
   const who = everyone
     ? `With these numbers only ${count(worth, "customer")} ${worth === 1 ? "is" : "are"} worth a call, so the sum and the split file take all ${nf.format(group.length)}, including those not worth a call.`
     : `The test takes the ${count(group.length, "customer")} worth calling.`;
@@ -392,18 +424,19 @@ async function show() {
   document.body.classList.remove("busy");
   $("problem").hidden = true;
   $("results").hidden = false;
-  $("status").textContent = `Done in ${nf2.format(state.seconds)} seconds, on your computer.`;
+  $("status").textContent = "";
+  $("sample-note").hidden = !isSample;
   const skipped = [[r.noCustomer, "without a customer"], [r.badDate, "with an unreadable date"], [r.badAmount, "with an unreadable amount"], [r.zero, "with an amount of 0"], [r.strayDropped, "with a stray date, as you chose"]].filter(([n]) => n);
   let summary = `${isSample ? "Sample shop (gifts, UK, amounts in pounds). " : ""}${count(r.kept, "line")} from ${date(state.firstDay)} to ${date(state.lastDay)}, ${count(state.allCustomers, "customer")}.`;
   if (r.refunds) summary += ` ${count(r.refunds, "refund line")} (negative amounts) ${r.refunds === 1 ? "is" : "are"} taken off the sales.`;
   if (skipped.length) summary += ` Left out: ${skipped.map(([n, why]) => `${count(n, "line")} ${why}`).join(", ")}.`;
-  $("summary").textContent = summary;
+  $("summary").textContent = `${summary} Read in ${nf2.format(state.seconds)} seconds.`;
 
   const warnings = [];
   const unread = r.noCustomer + r.badDate + r.badAmount;
   if (unread >= 0.05 * r.read) warnings.push(`${nf.format(unread)} of ${count(r.read, "line")} could not be read and ${unread === 1 ? "is" : "are"} not counted, so the list may be wrong. For example ${r.examples.map((e) => `line ${e.line}: "${e.text}"`).join("; ")}.`);
   else if (unread) warnings.push(`${count(unread, "line")} could not be read, for example line ${r.examples[0].line}: "${r.examples[0].text}".`);
-  if (r.guessedOrder) warnings.push("Every date in this file can be read in two orders. The page takes them as day/month/year; if your file puts the month first, change it under “How is the file being read?”.");
+  if (r.guessedOrder) warnings.push("Every date in this file can be read in two orders. The page takes them as day/month/year; if your file puts the month first, change it under “About this file”.");
   if (r.stray && !r.strayDropped) warnings.push(`Keeping ${count(r.stray, "line")} dated in the future or far from the rest, as you chose.`);
   $("warnings").hidden = !warnings.length;
   $("warnings").replaceChildren(...warnings.map((w) => el("p", { textContent: w })));
@@ -466,7 +499,7 @@ $("file").onchange = (e) => e.target.files[0] && open(e.target.files[0]).then(()
 $("sample").onclick = sample;
 for (const type of ["dragover", "dragleave", "drop"]) document.addEventListener(type, (e) => {
   e.preventDefault();
-  $("drop").classList.toggle("over", type === "dragover");
+  $("drop").hidden = type !== "dragover";
   if (type === "drop" && e.dataTransfer.files[0]) open(e.dataTransfer.files[0]);
 });
 for (const id of ["columns", "columns-now"]) $(id).onsubmit = (e) => {
@@ -479,9 +512,45 @@ for (const id of ["columns", "columns-now"]) $(id).onsubmit = (e) => {
   options = { columns: { customer: Number(f.customer.value), date: Number(f.date.value), amount: Number(f.amount.value) },
     order: f.order.value || null, decimal: f.decimal.value || null, outliers: options.outliers };
   ticket++;
+  $("file-panel").close();
   run();
 };
-$("more").onclick = () => { $("list").classList.add("all"); $("more").classList.add("done"); };
+const more = () => { if (state) { shown += PAGE; renderPlan(); } };
+$("more").onclick = more;
+new IntersectionObserver(([e]) => e.isIntersecting && !narrow.matches && more(), { root: $("list-scroll"), rootMargin: "300px" }).observe($("more"));
+$("list").onkeydown = (e) => { // the arrows walk down the list
+  const way = { ArrowDown: "nextElementSibling", ArrowUp: "previousElementSibling" }[e.key];
+  if (!way || e.target.type === "checkbox") return;
+  let row = e.target.closest("tr")[way];
+  if (row?.className === "cut") row = row[way];
+  if (!row?.dataset.id) return;
+  e.preventDefault();
+  row.querySelector(".id button").focus();
+  pick(row.dataset.id);
+};
+const tabs = [...document.querySelectorAll("[role=tab]")];
+function view(tab) {
+  for (const t of tabs) {
+    t.setAttribute("aria-selected", String(t === tab));
+    t.tabIndex = t === tab ? 0 : -1;
+    $(t.getAttribute("aria-controls")).hidden = t !== tab;
+  }
+  if (tab === tabs[0]) renderPlan(); // the curve is drawn to the width it has when seen
+}
+tabs.forEach((t, i) => {
+  t.onclick = () => view(t);
+  t.onkeydown = (e) => {
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = tabs.at(to % tabs.length);
+    next.focus();
+    view(next);
+  };
+});
+$("file-open").onclick = () => $("file-panel").showModal();
+$("file-close").onclick = () => $("file-panel").close();
+$("file-panel").onclick = (e) => { if (e.target === $("file-panel")) $("file-panel").close(); };
 $("repeat").onchange = renderPlan;
 $("plan").oninput = (e) => { touched.add(e.target.name); renderPlan(); };
 $("plan").onsubmit = (e) => e.preventDefault();

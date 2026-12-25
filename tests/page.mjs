@@ -17,7 +17,7 @@ if (shots) mkdirSync(shots, { recursive: true });
 const browser = await chromium.launch();
 const problems = [], outside = [], uploads = [];
 async function fresh(width) {
-  const page = await browser.newPage({ viewport: { width, height: width < 500 ? 844 : 900 }, acceptDownloads: true });
+  const page = await browser.newPage({ viewport: { width, height: width < 500 ? 844 : width > 2000 ? 1355 : 900 }, acceptDownloads: true });
   page.on("pageerror", (e) => problems.push(e.message));
   page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
   page.on("request", (r) => {
@@ -40,46 +40,71 @@ const measured = {};
 
 // sample data: the browser gives what the same code gives under Node (which tests/test_core.py holds to Python)
 const expected = analyse(readOrders(readFileSync(join(WEB, "data", "sample-orders.csv"), "utf8")).rows);
-for (const width of [1440, 390]) {
+await Promise.all([1440, 2560, 390].map(async (width) => {
   const page = await fresh(width);
   const got = await page.evaluate(() => window.shopResult);
   assert.equal(got.test.chosen, expected.test.chosen);
   assert.deepEqual(got.customers.map((c) => c.id), expected.customers.map((c) => c.id));
   assert.ok(Math.max(...got.customers.map((c, i) => Math.abs(c.p - expected.customers[i].p))) < 1e-9);
-  assert.equal(await page.locator("#list .called .ring").count(), 30);
-  assert.ok(await page.locator("#groups article").count() >= 3);
+  assert.equal(await page.locator("#list .called input:checked").count(), 30);
+  // a tool, not a poster: small type, and on a desktop the plan, the whole list and one customer without scrolling
+  const look = await page.evaluate(() => {
+    const seen = [...document.querySelectorAll("body *")].filter((e) => e.offsetParent && !e.children.length && e.textContent.trim());
+    const floor = document.querySelector(".key").getBoundingClientRect().top;
+    return { sizes: [...new Set(seen.map((e) => parseFloat(getComputedStyle(e).fontSize)))], scrolls: document.documentElement.scrollHeight - innerHeight,
+      below: [...document.querySelectorAll("#list .called")].filter((r) => r.getBoundingClientRect().bottom > floor).length,
+      panes: [...document.querySelectorAll("#call > .pane")].filter((p) => p.scrollHeight > p.clientHeight + 1).length };
+  });
+  assert.ok(Math.max(...look.sizes) <= 26 && look.sizes.length <= 5, `type sizes ${look.sizes}`);
+  if (width > 1000) assert.deepEqual([look.scrolls, look.below, look.panes], [0, 0, 0], `everything is seen at ${width}`);
+  for (const [tab, panel] of [["groups", "groups-part"], ["trust", "trust-part"], ["trial", "trial-part"], ["call", "call"]]) {
+    await page.click(`#tab-${tab}`);
+    assert.equal(await page.isVisible(`#${panel}`), true);
+    assert.equal(await page.locator("[role=tabpanel]:visible").count(), 1);
+    await noSideScroll(page, `${tab} at ${width}`);
+    if (shots) await page.screenshot({ path: join(shots, `${tab}-${width}.png`), fullPage: true });
+  }
+  assert.ok(await page.locator("#groups tbody tr").count() >= 3);
   await noSideScroll(page, `sample at ${width}`);
   measured[`sample_seconds_${width}`] = got.seconds;
-  if (shots) await page.screenshot({ path: join(shots, `page-${width}.png`), fullPage: true });
   const before = await page.textContent("#money");
   await page.fill("input[name=save]", "30");
   assert.notEqual(await page.textContent("#money"), before);
   await page.fill("input[name=calls]", "50");
-  assert.equal(await page.locator("#list .called .ring").count(), 50);
+  assert.equal(await page.locator("#list .called input:checked").count(), width > 1000 ? 50 : 35);
   for (const [button, rows] of [["#download", 51], ["#trial-download", null]]) {
+    if (button === "#trial-download") await page.click("#tab-trial");
     const [file] = await Promise.all([page.waitForEvent("download"), page.click(button)]);
     const lines = readFileSync(await file.path(), "utf8").split("\r\n");
     if (rows) assert.equal(lines.length, rows);
     else assert.ok(lines.filter((l) => l.includes(",call,")).length - lines.filter((l) => l.includes(",do_not_call,")).length <= 1);
   }
   await page.close();
-}
+}));
 
 const page = await fresh(1440);
-{ // crossing a name out: it stays in its place without a ring, the next one is ringed, and the file leaves it out
-  const names = () => page.evaluate(() => [...document.querySelectorAll("#list .called b:first-child")].filter((b) => b.closest(".id")).map((b) => b.textContent));
+{ // leaving a customer out: the row stays in its place without a tick, the next one is ticked, and the file leaves it out
+  const names = () => page.evaluate(() => [...document.querySelectorAll("#list .called .id button")].map((b) => b.textContent));
   const before = await names(), money = await page.textContent("#money");
-  await page.locator("#list .entry").first().click();
-  assert.equal(await page.locator("#list .entry").first().getAttribute("aria-pressed"), "true");
+  await page.locator("#list tbody input").first().uncheck();
+  assert.match(await page.locator("#list tbody tr").first().getAttribute("class"), /out/);
   const after = await names();
   assert.deepEqual(after.slice(0, -1), before.slice(1));
   assert.ok(!before.includes(after.at(-1)));
   assert.notEqual(await page.textContent("#money"), money);
   const [file] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
   assert.ok(!readFileSync(await file.path(), "utf8").includes(`,${before[0]},`));
-  await page.keyboard.press("Tab");
-  await page.locator("#list .entry").first().press("Enter");
+  await page.locator("#list tbody .id button").first().press("Enter");
+  assert.match(await page.textContent("#customer"), new RegExp(`Customer ${before[0]}.*Put back`));
+  await page.locator("#customer button").press("Enter");
   assert.deepEqual(await names(), before);
+  // the arrows walk down the list and the panel follows
+  await page.locator("#list tbody .id button").first().press("ArrowDown");
+  assert.equal(await page.textContent("#customer-name"), `Customer ${before[1]}`);
+  // the rows go on as far as one scrolls
+  const rows = await page.locator("#list tbody tr").count();
+  await page.evaluate(() => { document.querySelector("#list-scroll").scrollTop = 1e6; });
+  await page.waitForFunction((n) => document.querySelectorAll("#list tbody tr").length > n, rows);
   // dragging along the curve sets the number of calls
   await page.locator("#curve").scrollIntoViewIfNeeded();
   const box = await page.locator("#curve").boundingBox();
@@ -89,10 +114,9 @@ const page = await fresh(1440);
   await page.mouse.up();
   const calls = Number(await page.inputValue("input[name=calls]")), n = expected.customers.length;
   assert.ok(Math.abs(calls - n / 2) < n * 0.03, `half way along the curve gave ${calls} of ${n}`);
-  assert.match(await page.textContent("#list"), /more customers in the downloaded file/);
   // the strip shows every purchase of the last two years
   const first = expected.customers[0];
-  assert.equal(await page.locator("#list .entry").first().locator(".rhythm rect:not(.missed)").count(), first.days.filter((d) => d > expected.lastDay - 730).length);
+  assert.equal(await page.locator("#list tbody tr").first().locator(".rhythm rect:not(.missed)").count(), first.days.filter((d) => d > expected.lastDay - 730).length);
 }
 // Vietnamese headers, semicolons, day-first dates, dots in money
 assert.equal(await drop(page, "vn.csv", readFileSync(new URL("./fixtures/vietnamese-orders.csv", import.meta.url))), "ok");

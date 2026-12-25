@@ -97,7 +97,7 @@ await check("another amount column is read afresh", async () => {
   const page = await ready();
   await drop(page, "ma_khach,ngay,so_tien,tien_do\n" + good.map((l, i) => `${l},${i % 2 ? "125.000" : '"125,000"'}`).join("\n") + "\n");
   await page.waitForSelector("body[data-done=ok]");
-  await page.click("summary:has-text('How is the file being read')");
+  await page.click("#file-open");
   await page.selectOption("#columns-now select[name=amount]", "3");
   await page.click("#columns-now button");
   await page.waitForSelector("body[data-done=error]");
@@ -111,7 +111,7 @@ await check("R2d two date orders in one file are asked about", async () => {
 await check("R2 the columns and formats chosen are shown and can be changed", async () => {
   const page = await ready();
   await drop(page, csv(good));
-  await page.click("#reading summary");
+  await page.click("#file-open");
   for (const name of ["customer", "date", "amount", "order", "decimal"]) assert.equal(await page.isVisible(`#columns-now select[name=${name}]`), true, name);
   await page.selectOption("#columns-now select[name=order]", "mdy");
   await page.evaluate(() => delete document.body.dataset.done);
@@ -146,30 +146,33 @@ await check("R4 the cautions stand beside the list", async () => {
 
 await check("R5 one-day customers are marked and can be left out everywhere", async () => {
   const page = await ready();
-  assert.match(await page.innerText("#call"), /per 90 days/i);
-  assert.match(await page.innerText("#list .entry >> nth=0"), /no buying habit yet/);
+  assert.match(await page.innerText("#customer"), /15098[\s\S]*no buying habit yet[\s\S]*per 90 days/i);
   assert.equal(await page.isChecked("#repeat"), false);
   const before = await page.innerText("#money");
   await page.check("#repeat");
   assert.notEqual(await page.innerText("#money"), before);
-  assert.doesNotMatch(await page.innerText("#list"), /15098|no buying habit yet/);
+  assert.doesNotMatch(await page.innerText("#call"), /15098|no buying habit yet/);
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
   assert.doesNotMatch(readFileSync(await download.path(), "utf8"), /\r\n\d+,15098,/);
+  await page.click("#tab-trial");
   const [trial] = await Promise.all([page.waitForEvent("download"), page.click("#trial-download")]);
   assert.doesNotMatch(readFileSync(await trial.path(), "utf8"), /\r\n15098,/);
 });
 
 await check("R6 the trial says how long to wait and who is in it", async () => {
   const page = await ready();
+  await page.click("#tab-trial");
   assert.match(await page.innerText("#trial-size"), /wait the full 90 days/);
+  await page.click("#tab-call");
   await page.fill("input[name=cost]", "1000000");
-  assert.match(await page.innerText("#trial-size"), /including those not worth a call/);
   assert.match(await page.innerText("#list-title"), /not worth a call/);
+  await page.click("#tab-trial");
+  assert.match(await page.innerText("#trial-size"), /including those not worth a call/);
 });
 
 await check("R8 every column can be read at 390 px, with intervals", async () => {
   const page = await ready(390);
-  await page.click("#study-box summary");
+  await page.click("#tab-trust");
   const cut = await page.evaluate(() => [...document.querySelectorAll("#trust td, #study td")].filter((td) => {
     const r = td.getBoundingClientRect();
     return r.width && (r.right > innerWidth + 0.5 || r.left < -0.5);
