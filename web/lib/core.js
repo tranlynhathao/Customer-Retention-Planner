@@ -368,17 +368,17 @@ export function median(values) {
 
 /** The whole analysis of one shop: what is typical, which method, who is likely to leave, which groups. */
 export function analyse(rows, { horizon = null, onStep = () => {} } = {}) {
-  onStep("Gộp đơn hàng theo khách");
+  onStep("Gathering the orders of each customer");
   const shop = buildShop(rows);
   horizon ??= chooseHorizon(shop);
   const cutoff = shop.lastDay + 1;
   const now = snapshot(shop, cutoff);
-  onStep("Thử lại trên quá khứ của chính cửa hàng");
+  onStep("Replaying the shop's own past");
   const test = backtest(shop, horizon);
-  onStep("Ước tính khả năng ngừng mua của từng khách");
+  onStep("Estimating each customer's chance of leaving");
   const prob = now.length ? scoreAt(shop, cutoff, horizon, now, [test.chosen])[test.chosen].prob : [];
   const value = valuePerHorizon(now, horizon);
-  onStep("Chia nhóm khách");
+  onStep("Forming the groups");
   const label = groups(now);
   const bought = (h) => h.flatMap(([d, pos]) => (pos > 0 ? [d] : []));
   const customers = now.map((r, k) => ({ ...r, id: shop.ids[r.i], days: bought(shop.hist[r.i]), p: prob[k], value: value[k], group: label.length ? label[k] : null }));

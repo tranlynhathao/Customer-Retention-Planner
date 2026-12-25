@@ -34,6 +34,6 @@ def differences(js, py):
 
 
 if __name__ == "__main__":
-    report = differences(*run(ROOT / "web" / "data" / "mau-don-hang.csv"))
+    report = differences(*run(ROOT / "web" / "data" / "sample-orders.csv"))
     (ROOT / "eval" / "parity.json").write_text(json.dumps(report, indent=1) + "\n")
     print(json.dumps(report, indent=1))

@@ -27,8 +27,8 @@ test("impossible dates are refused, month-first files are recognised", () => {
 test("wrong columns ask for a choice instead of guessing", () => {
   assert.throws(() => readOrders("a,b,c\n1,2,3\n"), (e) => e.header.length === 3);
   assert.equal(readOrders("a,b,c\nx,1/1/2025,3\n", { columns: { customer: 0, date: 1, amount: 2 } }).rows.length, 1);
-  assert.throws(() => readOrders("ma_khach,ngay,so_tien\n"), /Không|không/);
-  assert.throws(() => readOrders("ma_khach,ngay,so_tien\nA,hôm qua,5\nB,x,6\n"), /Không đọc được/);
+  assert.throws(() => readOrders("ma_khach,ngay,so_tien\n"), /no data lines/);
+  assert.throws(() => readOrders("ma_khach,ngay,so_tien\nA,hôm qua,5\nB,x,6\n"), /No purchase could be read/);
 });
 
 test("bad lines are counted, not dropped silently", () => {
@@ -40,14 +40,14 @@ const asks = (text, pattern, options) => assert.throws(() => readOrders(text, op
 const lines = (extra) => "ma_khach,ngay,so_tien\n" + Array.from({ length: 40 }, (_, i) => `K${i % 9},${(i % 27) + 1}/${(i % 5) + 1}/2025,${100 + i}`).concat(extra).join("\n") + "\n";
 
 test("an unclosed quote stops the read, a proper multi-line note does not", () => {
-  assert.throws(() => readOrders(lines(['K1,"5/3/2025,5', "K2,6/3/2025,6"])), /dấu nháy/);
-  assert.throws(() => readOrders('ma_khach,ngay,so_tien\nA,"1/1/2025,5\nB,2/1/2025,6\nC,"x",7\n'), /dấu nháy/);
+  assert.throws(() => readOrders(lines(['K1,"5/3/2025,5', "K2,6/3/2025,6"])), /double quote/);
+  assert.throws(() => readOrders('ma_khach,ngay,so_tien\nA,"1/1/2025,5\nB,2/1/2025,6\nC,"x",7\n'), /double quote/);
   assert.equal(readOrders('ma_khach,ngay,so_tien,ghi_chu\nA,1/1/2025,5,"giao sáng,\ngọi trước"\nB,2/1/2025,6,\n').rows.length, 2);
 });
 
 test("money written two ways is asked about, then read as told", () => {
   const text = lines(["K1,5/3/2025,99.50", "K2,6/3/2025,125.000"]);
-  asks(text, /hai cách/);
+  asks(text, /two different ways/);
   const amounts = (decimal) => readOrders(text, { decimal }).rows.slice(-2).map((r) => r[2]);
   assert.deepEqual(amounts("mixed"), [99.5, 125000]);
   assert.deepEqual(amounts("."), [99.5, 125]);
@@ -55,16 +55,16 @@ test("money written two ways is asked about, then read as told", () => {
 
 test("two date orders are asked about", () => {
   const text = lines(["K1,03/25/2025,5", "K2,25/03/2025,5"]);
-  asks(text, /hai thứ tự/);
+  asks(text, /two orders/);
   assert.equal(readOrders(text, { order: "dmy" }).report.badDate, 1);
 });
 
 test("stray and future dates are asked about, then dropped or kept", () => {
   const text = lines(["K1,5/3/2099,5", "K2,5/3/1925,5"]);
-  asks(text, /2 dòng có ngày/);
+  asks(text, /2 lines are dated/);
   assert.equal(readOrders(text, { outliers: "drop" }).rows.length, 40);
   assert.equal(readOrders(text, { outliers: "keep" }).rows.length, 42);
-  asks("ma_khach,ngay,so_tien\nA,1/1/2025,5\nB,1/1/2031,5\n", /tương lai/, { today: day(2026, 1, 1) });
+  asks("ma_khach,ngay,so_tien\nA,1/1/2025,5\nB,1/1/2031,5\n", /in the future/, { today: day(2026, 1, 1) });
 });
 
 test("a short history falls back to BG/NBD without a backtest", () => {
@@ -81,13 +81,18 @@ test("trial size and average precision", () => {
   assert.ok(Math.abs(averagePrecision([1, 0, 1, 0], [4, 3, 2, 1]) - (1 + 2 / 3) / 2) < 1e-12);
 });
 
+test("English headers are recognised", () => {
+  assert.deepEqual(guessColumns(["Order ID", "Customer Name", "Order Date", "Order Total"]), { customer: 1, date: 2, amount: 3 });
+  assert.deepEqual(guessColumns(["Email", "Created at", "Total"]), { customer: 0, date: 1, amount: 2 });
+});
+
 test("short column names are recognised", () => {
   assert.deepEqual(guessColumns(["khach", "ngay", "tien"]), { customer: 0, date: 1, amount: 2 });
 });
 
 test("125.000 beside 125,000 stops, either one alone is thousands", () => {
   const file = (...amounts) => "ma khach,ngay,so tien\n" + amounts.map((a, i) => `K${i},2025-01-1${i},"${a}"`).join("\n");
-  assert.throws(() => readOrders(file("125.000", "125,000")), /hai cách/);
+  assert.throws(() => readOrders(file("125.000", "125,000")), /two different ways/);
   assert.equal(readOrders(file("125.000", "80.000")).rows[0][2], 125000);
   assert.equal(readOrders(file("125,000", "80,000")).rows[0][2], 125000);
 });

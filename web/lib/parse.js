@@ -1,9 +1,9 @@
-// Reading a shop owner's CSV: Vietnamese headers, day-first dates, dots and commas in money.
+// Reading a shop owner's CSV: English or Vietnamese headers, dates in either order, dots and commas in money.
 const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, " ").trim();
 const NAMES = {
-  customer: ["ma khach", "ma khach hang", "khach hang", "khach", "makh", "ma kh", "customer id", "customerid", "customer", "so dien thoai", "sdt", "ten khach", "ten khach hang"],
-  date: ["ngay", "ngay mua", "ngay ban", "ngay dat", "ngay dat hang", "ngay hoa don", "ngay tao", "thoi gian", "date", "order date", "invoicedate", "invoice date"],
-  amount: ["so tien", "thanh tien", "tong tien", "doanh thu", "gia tri", "gia tri don", "tong cong", "amount", "total", "revenue", "monetary", "tien"],
+  customer: ["ma khach", "ma khach hang", "khach hang", "khach", "makh", "ma kh", "customer id", "customerid", "customer", "customer name", "client id", "client", "buyer", "email", "customer email", "phone", "so dien thoai", "sdt", "ten khach", "ten khach hang"],
+  date: ["ngay", "ngay mua", "ngay ban", "ngay dat", "ngay dat hang", "ngay hoa don", "ngay tao", "thoi gian", "date", "order date", "orderdate", "purchase date", "sale date", "invoicedate", "invoice date", "created at", "day"],
+  amount: ["so tien", "thanh tien", "tong tien", "doanh thu", "gia tri", "gia tri don", "tong cong", "amount", "total", "order total", "total price", "total amount", "order value", "sales", "revenue", "monetary", "price", "tien"],
 };
 
 export function splitCsv(text) {
@@ -11,7 +11,7 @@ export function splitCsv(text) {
   const delim = [",", ";", "\t", "|"].map((d) => [d, head.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
   const rows = [];
   let row = [], cell = "", quoted = false, closed = false, line = 1, openedAt = 0;
-  const broken = (at) => new TableError(`Tệp có dấu nháy kép (") không đóng đúng chỗ, bắt đầu ở dòng ${at}. Các dòng sau bị dính vào một ô nên trang dừng lại. Hãy sửa dòng đó rồi thả lại tệp.`);
+  const broken = (at) => new TableError(`A double quote (") is not closed where it should be, starting at line ${at}. The lines after it run together into one cell, so the page stopped. Fix that line and drop the file again.`);
   const endCell = () => { row.push(cell); cell = ""; closed = false; };
   const endRow = () => { endCell(); if (row.some((c) => c.trim() !== "")) rows.push(row); row = []; };
   for (let i = 0; i < text.length; i++) {
@@ -94,7 +94,7 @@ export function decimalMark(values) {
   }
   if (group["."].length && group[","].length)  // 125.000 beside 125,000: either could be thousands
     return { mark: ",", guessed: false, conflict: [...group["."].slice(0, 2), ...group[","].slice(0, 2)] };
-  // only groups of three, all written alike: read them as thousands, the usual writing of money in đồng
+  // only groups of three, all written alike: read them as thousands, the usual writing of money in dong
   const mark = group["."].length ? "," : ".";
   return { mark, guessed: group["."].length + group[","].length > 0, conflict: null };
 }
@@ -144,13 +144,13 @@ function strayDays(rows, today) {
  */
 export function readOrders(text, { columns = null, order = null, decimal = null, outliers = null, today = Math.floor(Date.now() / 86400000) + 1 } = {}) {
   const table = splitCsv(text.replace(/^\ufeff/, ""));
-  if (table.length < 2) throw new TableError("Tệp không có dòng dữ liệu nào. Cần một dòng tiêu đề và ít nhất một đơn hàng.");
+  if (table.length < 2) throw new TableError("The file has no data lines. It needs a header line and at least one order.");
   const header = table[0].map((c) => c.trim());
   const at = columns ?? guessColumns(header);
   if (at.customer < 0 || at.date < 0 || at.amount < 0 || new Set([at.customer, at.date, at.amount]).size < 3)
-    throw new TableError("Chưa nhận ra đủ ba cột mã khách, ngày và số tiền. Hãy chọn cột cho từng mục.", header);
+    throw new TableError("The three columns for customer, date and amount were not all recognised. Choose a column for each.", header);
   const body = table.slice(1);
-  const line = (i) => `dòng ${i + 2}: ${body[i].join(" | ").slice(0, 80)}`;
+  const line = (i) => `line ${i + 2}: ${body[i].join(" | ").slice(0, 80)}`;
 
   const dayOnly = [], monthOnly = [];
   let either = 0;
@@ -161,8 +161,8 @@ export function readOrders(text, { columns = null, order = null, decimal = null,
     if (m && +m[1] <= 12 && +m[2] <= 12 && +m[1] !== +m[2]) either++;
   });
   if (!order && dayOnly.length && monthOnly.length)
-    throw new TableError(`Cột ngày lẫn hai thứ tự: ${dayOnly.length} dòng chỉ đọc được theo ngày/tháng/năm, ${monthOnly.length} dòng chỉ đọc được theo tháng/ngày/năm. Tốt nhất là xuất lại tệp. Nếu vẫn đọc, chọn một thứ tự; dòng không hợp sẽ bị bỏ, và ngày như 03/04 có thể bị hiểu sai.`, header, {
-      choices: [{ label: "Đọc là ngày/tháng/năm", set: { order: "dmy" } }, { label: "Đọc là tháng/ngày/năm", set: { order: "mdy" } }],
+    throw new TableError(`The date column mixes two orders: lines that only work as day/month/year: ${dayOnly.length}; lines that only work as month/day/year: ${monthOnly.length}. It is best to export the file again. To read it anyway, choose one order; lines that do not fit are left out, and a date such as 03/04 may be misread.`, header, {
+      choices: [{ label: "Read as day/month/year", set: { order: "dmy" } }, { label: "Read as month/day/year", set: { order: "mdy" } }],
       examples: [...dayOnly.slice(0, 2), ...monthOnly.slice(0, 2)].map(line),
     });
   const guessedOrder = !order && either > 0 && !dayOnly.length && !monthOnly.length;
@@ -170,11 +170,11 @@ export function readOrders(text, { columns = null, order = null, decimal = null,
 
   const money = decimalMark(body.map((r) => r[at.amount] ?? ""));
   if (!decimal && money.conflict) {
-    const shown = (mark) => money.conflict.map((v) => `"${v}" thành ${new Intl.NumberFormat("vi-VN").format(parseAmount(v, mark) ?? NaN)}`).join(", ");
-    throw new TableError("Cột số tiền viết theo hai cách khác nhau, đọc sai là lệch một nghìn lần. Chọn cách đọc đúng.", header, {
-      choices: [{ label: "Xét từng số: nhóm ba chữ số là hàng nghìn", set: { decimal: "mixed" } },
-        { label: "Dấu chấm là phần lẻ", set: { decimal: "." } }, { label: "Dấu phẩy là phần lẻ", set: { decimal: "," } }],
-      examples: [`Xét từng số: ${shown("mixed")}`, `Dấu chấm là phần lẻ: ${shown(".")}`, `Dấu phẩy là phần lẻ: ${shown(",")}`],
+    const shown = (mark) => money.conflict.map((v) => `"${v}" becomes ${new Intl.NumberFormat("en-GB").format(parseAmount(v, mark) ?? NaN)}`).join(", ");
+    throw new TableError("The amounts are written in two different ways, and the wrong reading is off by a factor of a thousand. Choose the right one.", header, {
+      choices: [{ label: "Decide for each number: groups of three digits are thousands", set: { decimal: "mixed" } },
+        { label: "A point marks the decimals", set: { decimal: "." } }, { label: "A comma marks the decimals", set: { decimal: "," } }],
+      examples: [`For each number: ${shown("mixed")}`, `Point for decimals: ${shown(".")}`, `Comma for decimals: ${shown(",")}`],
     });
   }
   const mark = decimal ?? money.mark;
@@ -198,21 +198,21 @@ export function readOrders(text, { columns = null, order = null, decimal = null,
     rows.push([customer, day, amount]);
     lines.push(i);
   });
-  if (!rows.some((r) => r[2] > 0)) throw new TableError("Không đọc được đơn mua nào từ tệp. Kiểm tra lại cột ngày (ví dụ 31/12/2025) và cột số tiền.", header);
-  if (report.badDate + report.badAmount > body.length / 2) throw new TableError("Hơn nửa số dòng có ngày hoặc số tiền không đọc được. Có thể đã chọn nhầm cột hoặc nhầm thứ tự ngày.", header);
+  if (!rows.some((r) => r[2] > 0)) throw new TableError("No purchase could be read from the file. Check the date column (for example 31/12/2025) and the amount column.", header);
+  if (report.badDate + report.badAmount > body.length / 2) throw new TableError("More than half of the lines have an unreadable date or amount. The wrong column or date order may have been chosen.", header);
 
   const stray = strayDays(rows, today);
   const odd = rows.map((r, k) => k).filter((k) => stray.has(rows[k][1]));
   report.stray = odd.length;
   if (odd.length && !outliers)
-    throw new TableError(`${odd.length} dòng có ngày ở tương lai hoặc cách xa phần còn lại của tệp (ví dụ ${odd.slice(0, 3).map((k) => show(rows[k][1])).join(", ")}). Một ngày gõ sai năm đủ làm sai cả danh sách.`, header, {
-      choices: [{ label: `Bỏ ${odd.length} dòng này`, set: { outliers: "drop" } }, { label: "Ngày đúng, giữ nguyên", set: { outliers: "keep" } }],
+    throw new TableError(`${odd.length} ${odd.length === 1 ? "line is" : "lines are"} dated in the future or far from the rest of the file (for example ${odd.slice(0, 3).map((k) => show(rows[k][1])).join(", ")}). One mistyped year is enough to spoil the whole list.`, header, {
+      choices: [{ label: odd.length === 1 ? "Leave this line out" : `Leave these ${odd.length} lines out`, set: { outliers: "drop" } }, { label: "The dates are right, keep them", set: { outliers: "keep" } }],
       examples: odd.slice(0, 3).map((k) => line(lines[k])),
     });
   if (outliers === "drop") {
     report.strayDropped = odd.length;
     rows = rows.filter((r) => !stray.has(r[1]));
-    if (!rows.some((r) => r[2] > 0)) throw new TableError("Bỏ các dòng đó thì không còn đơn mua nào.", header);
+    if (!rows.some((r) => r[2] > 0)) throw new TableError("Without those lines no purchase is left.", header);
   }
   report.kept = rows.length;
   report.refunds = rows.filter((r) => r[2] < 0).length;

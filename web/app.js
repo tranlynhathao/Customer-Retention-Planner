@@ -2,12 +2,14 @@ import { median, trialSize } from "./lib/core.js";
 import { guessColumns } from "./lib/parse.js";
 
 const $ = (id) => document.getElementById(id);
-const nf = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
-const nf2 = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
-const money = (v) => (Math.abs(v) < 100 ? new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 }).format(v) : nf.format(v));
-const pct = (v) => (v > 0.99 && v < 1 ? "trên 99%" : v > 0 && v < 0.01 ? "dưới 1%" : `${nf.format(v * 100)}%`);
-const date = (day) => new Date(day * 86400000).toLocaleDateString("vi-VN", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" });
-const METHOD = { recency: "Lâu chưa mua", rfm: "RFM (gần đây, thường xuyên, chi nhiều)", bgnbd: "BG/NBD (nhịp mua)", logistic: "Hồi quy logistic", lightgbm: "LightGBM" };
+const nf = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+const nf2 = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+const money = (v) => (Math.abs(v) < 100 ? new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(v) : nf.format(v));
+const pct = (v) => (v > 0.99 && v < 1 ? "over 99%" : v > 0 && v < 0.01 ? "under 1%" : `${nf.format(v * 100)}%`);
+const date = (day) => new Date(day * 86400000).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+/** "1 customer", "2,500 customers" */
+const count = (n, one, many = `${one}s`) => `${nf.format(n)} ${n === 1 ? one : many}`;
+const METHOD = { recency: "Longest silence", rfm: "RFM (recency, frequency, money)", bgnbd: "BG/NBD (buying rhythm)", logistic: "Logistic regression", lightgbm: "LightGBM" };
 const el = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
@@ -37,7 +39,7 @@ function run() {
     state.seconds = (performance.now() - started) / 1000;
     show();
   };
-  worker.onerror = (e) => mine === ticket && fail(`Trình duyệt không chạy được phần tính: ${e.message}`);
+  worker.onerror = (e) => mine === ticket && fail(`The browser could not run the calculation: ${e.message}`);
   worker.postMessage({ text, options, horizon: Number($("horizon").value) || null });
 }
 
@@ -45,7 +47,7 @@ function fail(message, header = null, ask = null) {
   document.body.classList.remove("busy");
   $("results").hidden = true;
   $("problem").hidden = false;
-  $("problem-title").textContent = ask ? "Cần bạn xác nhận cách đọc tệp" : "Chưa đọc được tệp";
+  $("problem-title").textContent = ask ? "How should this file be read?" : "The file could not be read";
   $("problem-text").textContent = message;
   $("status").textContent = "";
   $("examples").replaceChildren(...(ask?.examples ?? []).map((e) => el("li", { textContent: e })));
@@ -64,12 +66,12 @@ function fillReading(form, header, at, order, decimal) {
     select.value = String(value);
     return el("label", {}, label, select);
   };
-  const cols = [["-1", "chọn cột"], ...header.map((h, i) => [String(i), h || `cột ${i + 1}`])];
+  const cols = [["-1", "choose a column"], ...header.map((h, i) => [String(i), h || `column ${i + 1}`])];
   form.replaceChildren(
-    pick("Cột mã khách", "customer", cols, at.customer), pick("Cột ngày", "date", cols, at.date), pick("Cột số tiền", "amount", cols, at.amount),
-    pick("Thứ tự ngày", "order", [["", "tự nhận"], ["dmy", "ngày/tháng/năm"], ["mdy", "tháng/ngày/năm"]], order),
-    pick("Phần lẻ của số tiền", "decimal", [["", "tự nhận"], [".", "sau dấu chấm"], [",", "sau dấu phẩy"], ["mixed", "xét từng số"]], decimal),
-    el("button", { className: "button primary", textContent: "Đọc lại" }));
+    pick("Customer column", "customer", cols, at.customer), pick("Date column", "date", cols, at.date), pick("Amount column", "amount", cols, at.amount),
+    pick("Date order", "order", [["", "work it out"], ["dmy", "day/month/year"], ["mdy", "month/day/year"]], order),
+    pick("Decimals in amounts", "decimal", [["", "work it out"], [".", "after a point"], [",", "after a comma"], ["mixed", "decide for each number"]], decimal),
+    el("button", { className: "button primary", textContent: "Read again" }));
   form.dataset.was = JSON.stringify({ date: String(at.date), amount: String(at.amount), order: form.elements.order.value, decimal: form.elements.decimal.value });
 }
 
@@ -98,10 +100,10 @@ function newFile(sampleData) {
 
 async function open(file) {
   const mine = newFile(false);
-  if (file.size > 80e6) return fail("Tệp lớn hơn 80 MB. Hãy xuất riêng ba cột mã khách, ngày, số tiền.");
+  if (file.size > 80e6) return fail("The file is larger than 80 MB. Export only the three columns customer, date and amount.");
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (mine !== ticket) return;
-  if (bytes[0] === 0x50 && bytes[1] === 0x4b) return fail("Đây là tệp Excel. Trong Excel chọn Lưu thành, loại CSV UTF-8, rồi thả lại.");
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) return fail("This is an Excel file. In Excel choose Save As, CSV UTF-8, and drop that file here.");
   const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : "utf-8";
   text = new TextDecoder(encoding).decode(bytes);
   run();
@@ -109,11 +111,11 @@ async function open(file) {
 
 async function sample() {
   const mine = newFile(true);
-  $("status").textContent = "Tải dữ liệu mẫu (1 MB)…";
-  const response = await fetch("data/mau-don-hang.csv").catch(() => null);
+  $("status").textContent = "Loading the sample shop (1 MB)…";
+  const response = await fetch("data/sample-orders.csv").catch(() => null);
   const body = response?.ok ? await response.text() : null;
   if (mine !== ticket) return;
-  if (body === null) return fail("Không tải được dữ liệu mẫu.");
+  if (body === null) return fail("The sample shop did not load.");
   text = body;
   run();
 }
@@ -122,12 +124,12 @@ async function sample() {
 
 function reasons(c) {
   const out = [];
-  if (c.visits === 1) out.push(`Mới mua đúng một ngày, cách đây ${nf.format(c.recency)} ngày, chưa có thói quen mua`);
-  else if (c.recency > 1.5 * c.gap) out.push(`${nf.format(c.recency)} ngày chưa mua, trong khi thường cứ ${nf.format(Math.max(c.gap, 1))} ngày mua một lần`);
-  else out.push(`Đã mua ${nf.format(c.visits)} ngày, lần cuối cách đây ${nf.format(c.recency)} ngày`);
+  if (c.visits === 1) out.push(`Bought on one day only, ${count(c.recency, "day")} ago; no buying habit yet`);
+  else if (c.recency > 1.5 * c.gap) out.push(`Silent for ${count(c.recency, "day")}, yet usually buys every ${Math.round(Math.max(c.gap, 1)) === 1 ? "day" : `${nf.format(c.gap)} days`}`);
+  else out.push(`Bought on ${count(c.visits, "day")}, last ${count(c.recency, "day")} ago`);
   const usual90 = (c.spend365 * 90) / Math.min(Math.max(c.tenure, 90), 365);
-  if (c.tenure > 180 && usual90 > 0 && c.spend90 < 0.5 * usual90) out.push(c.spend90 > 0 ? "3 tháng gần đây chi chưa bằng nửa mức trung bình của họ" : "3 tháng gần đây không chi gì");
-  if (c.refundShare > 0.2) out.push(`hay trả hàng (${pct(c.refundShare)} giá trị)`);
+  if (c.tenure > 180 && usual90 > 0 && c.spend90 < 0.5 * usual90) out.push(c.spend90 > 0 ? "spent less than half their usual in the last 3 months" : "spent nothing in the last 3 months");
+  if (c.refundShare > 0.2) out.push(`often returns goods (${pct(c.refundShare)} of the value)`);
   return out.join("; ") + ".";
 }
 
@@ -173,24 +175,24 @@ function renderPlan() {
   const waiting = ["cost", "save", "margin"].filter((n) => !touched.has(n));
   for (const n of ["cost", "save", "margin"]) $("plan").elements[n].parentElement.querySelector(".example").hidden = touched.has(n);
   $("examples-note").textContent = waiting.length
-    ? "Ô ghi “số ví dụ” là số trang điền sẵn, không lấy từ tệp của bạn. Hãy thay bằng số thật của cửa hàng; chưa thay thì lãi lỗ ở đây chỉ để minh họa. Phép tính cũng coi cuộc gọi giữ được cùng một tỉ lệ ở mọi khách."
-    : "Lãi lỗ tính theo số bạn nhập, và coi cuộc gọi giữ được cùng một tỉ lệ ở mọi khách.";
+    ? "Boxes marked “example” were filled in by the page, not taken from your file. Put in your shop's real numbers; until then the profit and loss here only illustrate. The sum also assumes that a call wins back the same share of every kind of customer."
+    : "Profit and loss follow the numbers you entered and assume that a call wins back the same share of every kind of customer.";
   const entry = (label, value, note, extra = "") => el("div", { className: extra }, el("dt", { textContent: label }), el("dd", { textContent: value }), el("small", { textContent: note }));
   $("money").replaceChildren(
-    entry(total >= 0 ? "Lãi kỳ vọng" : "Lỗ kỳ vọng", money(total), `sau khi trừ ${money(chosen.length * plan.cost)} tiền gọi${waiting.length ? ", theo số ví dụ" : ""}`, total < 0 ? "first bad" : "first"),
-    entry("Khách giữ thêm được", nf2.format(kept), `trong ${nf.format(chosen.length)} cuộc, nếu tỉ lệ giữ đúng`),
-    entry("Doanh thu có nguy cơ mất", money(atRisk), `của nhóm được gọi, trong ${H} ngày`),
-    entry("Gọi đến người thứ", nf.format(worth), "thì còn đáng tiền gọi"),
+    entry(total >= 0 ? "Expected profit" : "Expected loss", money(total), `after ${money(chosen.length * plan.cost)} for the calls${waiting.length ? ", with example numbers" : ""}`, total < 0 ? "first bad" : "first"),
+    entry("Customers won back", nf2.format(kept), `from ${count(chosen.length, "call")}, if the rate is right`),
+    entry("Sales at risk", money(atRisk), `among those called, over ${H} days`),
+    entry("Calls that still pay", nf.format(worth), "after that a call costs more than it earns"),
   );
   drawCurve(plan, worth);
   const notWorth = chosen.filter((c) => gainOf(c, plan) <= 0).length;
   $("list-title").textContent = notWorth
-    ? `${nf.format(chosen.length)} khách đầu danh sách, trong đó ${nf.format(notWorth)} người không đáng gọi với các số này`
-    : `${nf.format(chosen.length)} khách nên liên hệ`;
-  $("value-note").textContent = `Xếp theo số tiền đang có nguy cơ mất (khả năng ngừng mua × chi năm qua quy ra ${H} ngày), nên khách lớn đứng trước dù khả năng đi của họ chưa phải cao nhất. Khách mới hơn một năm: tổng đã chi chia cho số ngày từ lần mua đầu (tính ít nhất ${H} ngày), rồi quy ra ${H} ngày; người mới mua một lần thì con số này chưa nói được gì về thói quen.`;
+    ? `The first ${count(chosen.length, "customer")}, ${nf.format(notWorth)} of them not worth a call with these numbers`
+    : `${count(chosen.length, "customer")} to call`;
+  $("value-note").textContent = `Ordered by the money at risk (chance of leaving × last year's spending scaled to ${H} days), so big customers come first even when others are more likely to leave. For customers of less than a year, the total is divided by the days since the first purchase (at least ${H}) and scaled to ${H} days; for someone who bought once, this number says nothing about habit yet.`;
   $("guide").textContent = chosen.length ? `${chosen[0].id} – ${chosen.at(-1).id}` : "";
   drawList(chosen, plan);
-  $("more").textContent = `Xem cả ${nf.format(chosen.length)} khách`;
+  $("more").textContent = `Show all ${count(chosen.length, "customer")}`;
   $("more").hidden = chosen.length <= 10;
   renderTrial(plan);
 }
@@ -208,11 +210,11 @@ function drawList(chosen, plan) {
     b.setAttribute("aria-pressed", out);
     b.innerHTML = `<span class="who"><span class="id"><b></b>${call ? ring(k) : ""}</span><i></i><strong>${pct(c.p)}</strong></span>${rhythm(c)}<span class="why"></span><span class="gain"></span>`;
     b.querySelector("b").textContent = c.id;
-    b.querySelector(".why").textContent = out ? "Bạn đã gạch tên. Bấm lần nữa để đưa trở lại." : reasons(c);
+    b.querySelector(".why").textContent = out ? "You crossed this one out. Click again to bring it back." : reasons(c);
     if (!out) b.querySelector(".gain").append(
-      el("span", {}, `Chi quy ra ${state.horizon} ngày `, el("b", { textContent: money(c.value) })),
-      el("span", {}, `Lãi kỳ vọng${gain > 0 ? "" : ", không đáng gọi"} `, el("b", { textContent: money(gain) })));
-    b.querySelector("strong").setAttribute("aria-label", `khả năng ngừng mua ${pct(c.p)}`);
+      el("span", {}, `Spending per ${state.horizon} days `, el("b", { textContent: money(c.value) })),
+      el("span", {}, `Expected profit${gain > 0 ? "" : ", not worth a call"} `, el("b", { textContent: money(gain) })));
+    b.querySelector("strong").setAttribute("aria-label", `chance of leaving ${pct(c.p)}`);
     if (call) {
       b.dataset.place = place += 1;
       if (!circled.has(c.id)) b.querySelector(".ring").style.setProperty("--wait", `${Math.min(fresh++, 60) * 32}ms`), b.classList.add("fresh");
@@ -227,20 +229,21 @@ function drawList(chosen, plan) {
   circled = called;
   const per = Math.ceil(entries.length / columns);
   $("list").replaceChildren(...Array.from({ length: columns }, (_, i) => el("div", { className: "column" }, ...entries.slice(i * per, (i + 1) * per))));
-  if (until > 200) $("list").append(el("p", { className: "rest", textContent: `Còn ${nf.format(chosen.length - place)} khách nữa trong tệp tải về.` }));
+  if (until > 200) $("list").append(el("p", { className: "rest", textContent: `${count(chosen.length - place, "more customer")} in the downloaded file.` }));
 }
 
 /** The cautions an owner needs before acting on the list. */
 function renderCaution(study) {
   const H = state.horizon, c = study.caution;
-  $("as-of").textContent = `Danh sách tính đến ngày ${date(state.lastDay)} (ngày cuối trong tệp), không phải hôm nay. “Ngừng mua” nghĩa là không mua trong ${H} ngày sau ngày đó.`;
+  $("as-of").textContent = `The list stands as of ${date(state.lastDay)}, the last day in the file, not today. “Leaving” means no purchase in the ${H} days after that day.`;
   const own = state.test.mean?.[state.test.chosen];
   const share = own ? state.test.folds.reduce((s, f) => s + f.gone / f.customers, 0) / state.test.folds.length : 0;
+  const met = own?.money_at_100, big = state.test.baseline?.biggest;
   const para = (bold, rest) => el("p", {}, el("b", { textContent: bold }), ` ${rest}`);
   $("caution").replaceChildren(
-    para("Danh sách ưu tiên tiền, không ưu tiên số người.", `Ở lần thử cuối trên cửa hàng quà tặng mẫu, ${nf.format(c.first_100_stopped * 100)} trong 100 người đầu danh sách ngừng mua, còn chọn bừa là khoảng ${nf.format(c.stopped * 100)}.`
-      + (own ? ` Thử lại trên tệp này, với mọi khách: ${nf.format(own.gone_among_calls * 100)} trong 100, chọn bừa khoảng ${nf.format(share * 100)}.` : "")),
-    para("Xác suất đang hơi cao.", `Cũng ở lần thử đó, trang đoán trung bình ${pct(c.mean_probability)} khách sẽ ngừng mua, thật ra là ${pct(c.stopped)}. Vì vậy lãi kỳ vọng cũng nghiêng về phía cao.`));
+    para("The list puts money first, not the number of people.", (own ? `Replayed on this file's own past, 100 calls met ${money(met)} of spending by customers who really left; calling the 100 biggest spenders met ${money(big)}. ` : "") + `Counted by heads it looks worse, because big customers often come back: in the final test on the sample gift shop, ${nf.format(c.first_100_stopped * 100)} of the first 100 on the list stopped buying; picking at random gives about ${nf.format(c.stopped * 100)}.`
+      + (own ? ` Replayed on this file, with every customer: ${nf.format(own.gone_among_calls * 100)} of 100, at random about ${nf.format(share * 100)}.` : "")),
+    para("The chances run a little high.", `In the same test the page expected ${pct(c.mean_probability)} of the customers to stop buying on average; in fact ${pct(c.stopped)} did. The expected profit leans high for the same reason.`));
 }
 
 function drawCurve(plan, worth) {
@@ -257,14 +260,14 @@ function drawCurve(plan, worth) {
   for (let i = 0; i <= n; i += step) points.push(`${x(i).toFixed(1)},${y(sum[i]).toFixed(1)}`);
   points.push(`${x(n).toFixed(1)},${y(sum[n]).toFixed(1)}`);
   const k = Math.min(plan.calls, n), anchor = x(k) > W * 0.6 ? "end" : "start", dx = anchor === "end" ? -6 : 6;
-  holder.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Lãi lỗ cộng dồn theo số khách được gọi">
+  holder.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Running profit or loss by number of customers called">
     <line class="zero" x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}"/>
     <polyline points="${points.join(" ")}"/>
     <line class="mark" x1="${x(k)}" x2="${x(k)}" y1="${T - 6}" y2="${H - B}"/>
     <circle cx="${x(k)}" cy="${y(sum[k])}" r="7"/>
-    <text x="${x(k) + dx}" y="12" text-anchor="${anchor}">bạn gọi ${nf.format(k)}: ${money(sum[k])}</text>
-    <text x="${L}" y="${H - 6}">0 khách</text>
-    <text x="${W - R}" y="${H - 6}" text-anchor="end">gọi hết ${nf.format(n)}: ${money(sum[n])}</text></svg>`;
+    <text x="${x(k) + dx}" y="12" text-anchor="${anchor}">you call ${nf.format(k)}: ${money(sum[k])}</text>
+    <text x="${L}" y="${H - 6}">nobody</text>
+    <text x="${W - R}" y="${H - 6}" text-anchor="end">all ${nf.format(n)}: ${money(sum[n])}</text></svg>`;
   // drag along the curve to choose how many to call
   holder.onpointerdown = (e) => {
     const box = holder.getBoundingClientRect();
@@ -281,37 +284,37 @@ function drawCurve(plan, worth) {
     addEventListener("pointercancel", stop);
   };
   $("curve-note").textContent = worth
-    ? `Lãi cộng dồn cao nhất khi gọi ${nf.format(worth)} khách đầu danh sách; gọi thêm nữa thì mỗi cuộc tốn hơn thu. Kéo trên đường này để đổi số cuộc gọi.`
-    : "Với các số này, không cuộc gọi nào đáng tiền: chi phí cao hơn phần lãi kỳ vọng giữ được.";
+    ? `The running profit peaks after the first ${count(worth, "customer")}; beyond that each call costs more than it brings in. Drag along the line to change the number of calls.`
+    : "With these numbers no call pays: each costs more than the profit it can be expected to save.";
 }
 
 function renderGroups() {
   const all = state.customers, H = state.horizon;
   const box = $("groups");
   const inactive = state.allCustomers - all.length;
-  $("gone-long").textContent = inactive ? `Ngoài ra có ${nf.format(inactive)} khách đã hơn một năm không mua, không tính vào các nhóm và danh sách gọi.` : "";
-  if (!all.length || all[0].group === null) return void box.replaceChildren(el("p", { textContent: "Chưa đủ 20 khách còn mua trong một năm qua để chia nhóm." }));
+  $("gone-long").textContent = inactive ? `Another ${count(inactive, "customer")} bought nothing for more than a year and ${inactive === 1 ? "is" : "are"} left out of the groups and the call list.` : "";
+  if (!all.length || all[0].group === null) return void box.replaceChildren(el("p", { textContent: "Fewer than 20 customers bought in the last year, too few to form groups." }));
   const overall = { visits: median(all.map((c) => c.visits)), spend: median(all.map((c) => c.spend365)) };
   const totalSpend = all.reduce((s, c) => s + c.spend365, 0) || 1;
   const found = [...new Set(all.map((c) => c.group))].map((g) => {
     const list = all.filter((c) => c.group === g);
     const r = median(list.map((c) => c.recency)), v = median(list.map((c) => c.visits)), s = median(list.map((c) => c.spend365));
-    const when = r <= H / 2 ? "Vừa mua" : r <= 1.5 * H ? "Đang nguội dần" : "Lâu chưa quay lại";
-    const often = v >= Math.max(3, 2 * overall.visits) ? "mua rất đều" : v >= 2 ? "mua vài lần" : "mới mua một lần";
-    const much = s >= 2 * overall.spend ? "chi lớn" : s >= overall.spend / 2 ? "chi vừa" : "chi ít";
-    const advice = r <= H / 2 ? (much === "chi lớn" ? "Giữ quan hệ, ưu đãi riêng; không cần giảm giá để níu." : "Mời mua lần tiếp theo khi còn nhớ cửa hàng.")
-      : much === "chi lớn" ? "Đáng gọi trực tiếp: mất một người là mất nhiều." : often === "mới mua một lần" ? "Nhắn tin hoặc thư rẻ tiền; gọi điện thường không bõ." : "Một lời nhắc đúng lúc, kèm hàng họ từng mua.";
+    const when = r <= H / 2 ? "Bought recently" : r <= 1.5 * H ? "Cooling off" : "Away for long";
+    const often = v >= Math.max(3, 2 * overall.visits) ? "buys often" : v >= 2 ? "bought a few times" : "bought once";
+    const much = s >= 2 * overall.spend ? "spends a lot" : s >= overall.spend / 2 ? "spends an average amount" : "spends little";
+    const advice = r <= H / 2 ? (much === "spends a lot" ? "Look after them, with something special now and then; no need for a discount to hold them." : "Invite the next purchase while they still remember the shop.")
+      : much === "spends a lot" ? "Worth a personal call: losing one of them costs a lot." : often === "bought once" ? "A cheap message or email; a phone call rarely pays." : "A well-timed reminder of what they bought before.";
     const spendShare = list.reduce((a, c) => a + c.spend365, 0) / totalSpend;
     return { list, r, v, s, name: `${when}, ${often}, ${much}`, advice, spendShare, risk: list.reduce((a, c) => a + c.p, 0) / list.length };
   }).sort((a, b) => b.spendShare - a.spendShare);
   box.replaceChildren(...found.map((g, i) => {
     const ad = el("article", { className: i ? "" : "lead-ad" },
       el("h3", { textContent: g.name }),
-      el("p", { className: "big", textContent: `${nf.format(g.list.length)} khách · ${pct(g.spendShare)} doanh thu năm qua` }));
+      el("p", { className: "big", textContent: `${count(g.list.length, "customer")} · ${pct(g.spendShare)} of last year's sales` }));
     ad.style.flexGrow = Math.max(1, Math.round(g.spendShare * 10));
     ad.insertAdjacentHTML("beforeend", months(g.list));
     ad.append(
-      el("p", { textContent: `Một người điển hình: mua ${nf.format(g.v)} ngày, chi ${money(g.s)} trong năm qua, lần cuối ${nf.format(g.r)} ngày trước. Khả năng ngừng mua trung bình ${pct(g.risk)}.` }),
+      el("p", { textContent: `A typical one bought on ${count(Math.round(g.v), "day")}, spent ${money(g.s)} last year and was last seen ${count(Math.round(g.r), "day")} ago. Average chance of leaving: ${pct(g.risk)}.` }),
       el("p", { className: "advice", textContent: g.advice }));
     return ad;
   }));
@@ -322,15 +325,15 @@ function months(list) {
   const count = new Array(24).fill(0);
   for (const c of list) for (const k of new Set(c.days.map((d) => 23 - Math.floor((state.lastDay - d) / 30)))) if (k >= 0) count[k]++;
   const top = Math.max(...count, 1);
-  return `<svg class="months" viewBox="0 0 240 44" preserveAspectRatio="none" role="img" aria-label="Phần khách của nhóm có mua, từng 30 ngày trong hai năm; cao nhất ${pct(top / list.length)}">${
-    count.map((v, k) => `<rect x="${k * 10 + 1}" y="${(43 - (v / top) * 42).toFixed(1)}" width="7" height="${((v / top) * 42 + 1).toFixed(1)}"/>`).join("")}</svg><small>Phần khách có mua, từng 30 ngày trong hai năm; cột cao nhất là ${pct(top / list.length)}.</small>`;
+  return `<svg class="months" viewBox="0 0 240 44" preserveAspectRatio="none" role="img" aria-label="Share of the group that bought in each spell of 30 days over two years; the highest is ${pct(top / list.length)}">${
+    count.map((v, k) => `<rect x="${k * 10 + 1}" y="${(43 - (v / top) * 42).toFixed(1)}" width="7" height="${((v / top) * 42 + 1).toFixed(1)}"/>`).join("")}</svg><small>Share who bought in each spell of 30 days over two years; the tallest bar is ${pct(top / list.length)}.</small>`;
 }
 
 function renderTrust() {
   const { test, horizon } = state;
   const table = $("trust");
   if (!test.mean) {
-    $("trust-lead").textContent = `Lịch sử đơn hàng còn ngắn (${nf.format(state.lastDay - state.firstDay + 1)} ngày), chưa đủ để thử lại trên quá khứ. Trang dùng ${METHOD.bgnbd}, cách không cần học từ quá khứ có nhãn. Hãy coi các xác suất là ước lượng chưa được kiểm trên cửa hàng của bạn.`;
+    $("trust-lead").textContent = `The order history is short (${count(state.lastDay - state.firstDay + 1, "day")}), too short to replay the past. The page uses ${METHOD.bgnbd}, which needs no labelled past to learn from. Treat the chances as estimates that have not been checked on your shop.`;
     table.replaceChildren();
     $("hundred").replaceChildren();
     $("trust-note").textContent = "";
@@ -338,10 +341,10 @@ function renderTrust() {
   }
   const best = test.mean[test.chosen];
   const share = test.folds.reduce((s, f) => s + f.gone / f.customers, 0) / test.folds.length;
-  $("trust-lead").textContent = `Trang đã quay về ${test.folds.length} thời điểm trong quá khứ của chính tệp này, chỉ cho mỗi cách nhìn dữ liệu trước đó, rồi đếm ${horizon} ngày sau ai không mua (riêng con số ${horizon} ngày được chọn từ hai phần ba đầu của tệp). Trong 100 khách bị cách đang dùng (${METHOD[test.chosen]}) cho là dễ đi nhất, trung bình ${nf.format(best.gone_among_100 * 100)} người đã đi thật (chọn bừa thì được ${nf.format(share * 100)}). Danh sách gọi thì xếp theo tiền, nên trong 100 khách đầu danh sách chỉ ${nf.format(best.gone_among_calls * 100)} người đi thật: phần còn lại là khách lớn vẫn quay lại.`;
+  $("trust-lead").textContent = `The page went back to ${count(test.folds.length, "moment")} in this file's own past, showed each method only what came before, and counted who did not buy in the next ${horizon} days (the ${horizon} days themselves were chosen from the first two thirds of the file). Of the 100 customers that the method in use (${METHOD[test.chosen]}) called most likely to leave, ${nf.format(best.gone_among_100 * 100)} really left on average; picking at random finds ${nf.format(share * 100)}. The call list is ordered by money, so of its first 100 customers only ${nf.format(best.gone_among_calls * 100)} really left: the rest are big customers who came back.`;
   const hundred = (label, v) => el("p", {}, el("b", { textContent: nf.format(v * 100) }), el("span", { textContent: label }), el("i", { style: `--n:${Math.round(v * 100)}%` }));
-  $("hundred").replaceChildren(hundred("trong 100 khách trang cho là dễ đi nhất đã đi thật", best.gone_among_100), hundred("trong 100 khách chọn bừa đã đi", share));
-  const titles = ["Cách chọn", "Xếp hạng đúng (PR-AUC)", "Sai số xác suất (Brier)", "Người đi thật trong 100 dễ đi nhất", "Người đi thật trong 100 cuộc gọi", "Tiền chạm tới bằng 100 cuộc"];
+  $("hundred").replaceChildren(hundred("of the 100 the page called most likely to leave really left", best.gone_among_100), hundred("of 100 picked at random left", share));
+  const titles = ["Method", "Ranking (PR-AUC)", "Error of the chances (Brier)", "Really left, of the 100 most likely", "Really left, of 100 calls", "Money reached by 100 calls"];
   const row = (cells, props = {}, tag = "td") => el("tr", props, ...cells.map((c, j) => {
     const node = el(tag, { textContent: c });
     if (tag === "td" && j) node.dataset.label = titles[j];
@@ -350,10 +353,10 @@ function renderTrust() {
   table.replaceChildren(
     el("thead", {}, row(titles, {}, "th")),
     el("tbody", {},
-      ...Object.entries(test.mean).map(([m, v]) => row([METHOD[m] + (m === test.chosen ? " (đang dùng)" : ""), nf2.format(v.pr_auc), nf2.format(v.brier), nf.format(v.gone_among_100 * 100), nf.format(v.gone_among_calls * 100), money(v.money_at_100)], { className: m === test.chosen ? "used" : "" })),
-      row(["Chỉ gọi khách chi nhiều nhất", "", "", "", "", money(test.baseline.biggest)]),
-      row(["Chỉ gọi khách lâu chưa mua nhất", "", "", "", "", money(test.baseline.silent)])));
-  $("trust-note").textContent = "PR-AUC càng cao càng tốt, Brier càng thấp càng tốt. Luật chọn: trong các cách có PR-AUC kém cách tốt nhất không quá 0,01, lấy cách có Brier thấp nhất. \"Tiền chạm tới\" là chi năm qua (quy ra một khoảng) của những người đã đi thật trong 100 người được gọi; chạm tới chưa phải là giữ được.";
+      ...Object.entries(test.mean).map(([m, v]) => row([METHOD[m] + (m === test.chosen ? " (in use)" : ""), nf2.format(v.pr_auc), nf2.format(v.brier), nf.format(v.gone_among_100 * 100), nf.format(v.gone_among_calls * 100), money(v.money_at_100)], { className: m === test.chosen ? "used" : "" })),
+      row(["Call only the biggest spenders", "", "", "", "", money(test.baseline.biggest)]),
+      row(["Call only the longest silent", "", "", "", "", money(test.baseline.silent)])));
+  $("trust-note").textContent = "Higher is better for PR-AUC, lower for Brier. The rule: among the methods whose PR-AUC is within 0.01 of the best, take the one with the lowest Brier score. “Money reached” is last year's spending, scaled to one period, of those who really left among the 100 called; reaching them is not yet winning them back.";
 }
 
 function trialData(plan) {
@@ -369,44 +372,44 @@ function renderTrial(plan) {
   const { group, everyone, worth, keep, after } = trialData(plan);
   const n = trialSize(keep, after), H = state.horizon;
   const p = $("trial-size");
-  $("half-call").textContent = `${nf.format(Math.ceil(group.length / 2))} khách`;
-  $("half-not").textContent = `${nf.format(Math.floor(group.length / 2))} khách`;
+  $("half-call").textContent = count(Math.ceil(group.length / 2), "customer");
+  $("half-not").textContent = count(Math.floor(group.length / 2), "customer");
   const who = everyone
-    ? `Với các số này chỉ có ${nf.format(worth)} khách đáng gọi, nên phép tính và tệp chia nhóm lấy cả ${nf.format(group.length)} khách, kể cả khách không đáng gọi.`
-    : `Phép thử lấy ${nf.format(group.length)} khách đáng gọi.`;
-  const wait = ` Gọi xong, chờ đủ ${H} ngày kể từ ngày gọi rồi mới đếm ở cả hai nửa.`;
-  if (!n) return void (p.textContent = `${who} Nhập tỉ lệ giữ được lớn hơn 0 để tính cần thử trên bao nhiêu khách.${wait}`);
+    ? `With these numbers only ${count(worth, "customer")} ${worth === 1 ? "is" : "are"} worth a call, so the sum and the split file take all ${nf.format(group.length)}, including those not worth a call.`
+    : `The test takes the ${count(group.length, "customer")} worth calling.`;
+  const wait = ` After the calls, wait the full ${H} days before counting both halves.`;
+  if (!n) return void (p.textContent = `${who} Enter a win-back rate above 0 to see how many customers the test needs.${wait}`);
   const weeks = Math.ceil(n / plan.calls);
-  p.textContent = `${who} Nếu cuộc gọi thật sự giữ được ${pct(plan.save)} số người sắp đi, tỉ lệ còn mua sẽ tăng từ ${pct(keep)} lên ${pct(after)}. Để thấy được mức tăng đó (mức ý nghĩa 5%, khả năng phát hiện 80%) cần ${nf.format(n)} khách mỗi nửa, tức ${nf.format(n)} cuộc gọi, khoảng ${nf.format(weeks)} tuần với ${nf.format(plan.calls)} cuộc mỗi tuần. ` +
-    (2 * n > group.length ? `Cần tổng cộng ${nf.format(2 * n)} khách nên một đợt sẽ không kết luận được.` : "Số khách đủ để thử.") + wait;
+  p.textContent = `${who} If calls really win back ${pct(plan.save)} of those leaving, the share who still buy rises from ${pct(keep)} to ${pct(after)}. To see that rise (5% significance, 80% power) each half needs ${count(n, "customer")}, which means ${count(n, "call")}, about ${count(weeks, "week")} at ${nf.format(plan.calls)} a week. ` +
+    (2 * n > group.length ? `That is ${count(2 * n, "customer")} in all, so one round will not settle it.` : "There are enough customers for the test.") + wait;
 }
 
 async function show() {
   const mine = ticket, study = await studyReady;
   if (mine !== ticket) return;
-  if (!study) return fail("Trang chưa tải được số liệu kiểm chứng nên không hiện danh sách. Hãy tải lại trang rồi mở tệp lần nữa.");
+  if (!study) return fail("The figures from the tests did not load, so the list is not shown. Reload the page and open the file again.");
   const r = state.report;
   document.body.classList.remove("busy");
   $("problem").hidden = true;
   $("results").hidden = false;
-  $("status").textContent = `Xong trong ${nf2.format(state.seconds)} giây, tính trên máy bạn.`;
-  const skipped = [[r.noCustomer, "thiếu mã khách"], [r.badDate, "ngày không đọc được"], [r.badAmount, "số tiền không đọc được"], [r.zero, "số tiền bằng 0"], [r.strayDropped, "ngày lạc, theo bạn chọn"]].filter(([n]) => n);
-  let summary = `${isSample ? "Dữ liệu mẫu (cửa hàng quà tặng ở Anh, tiền là bảng Anh). " : ""}${nf.format(r.kept)} dòng từ ${date(state.firstDay)} đến ${date(state.lastDay)}, ${nf.format(state.allCustomers)} khách.`;
-  if (r.refunds) summary += ` ${nf.format(r.refunds)} dòng trả hàng (số âm) được trừ vào doanh thu.`;
-  if (skipped.length) summary += ` Bỏ qua: ${skipped.map(([n, why]) => `${nf.format(n)} dòng ${why}`).join(", ")}.`;
+  $("status").textContent = `Done in ${nf2.format(state.seconds)} seconds, on your computer.`;
+  const skipped = [[r.noCustomer, "without a customer"], [r.badDate, "with an unreadable date"], [r.badAmount, "with an unreadable amount"], [r.zero, "with an amount of 0"], [r.strayDropped, "with a stray date, as you chose"]].filter(([n]) => n);
+  let summary = `${isSample ? "Sample shop (gifts, UK, amounts in pounds). " : ""}${count(r.kept, "line")} from ${date(state.firstDay)} to ${date(state.lastDay)}, ${count(state.allCustomers, "customer")}.`;
+  if (r.refunds) summary += ` ${count(r.refunds, "refund line")} (negative amounts) ${r.refunds === 1 ? "is" : "are"} taken off the sales.`;
+  if (skipped.length) summary += ` Left out: ${skipped.map(([n, why]) => `${count(n, "line")} ${why}`).join(", ")}.`;
   $("summary").textContent = summary;
 
   const warnings = [];
   const unread = r.noCustomer + r.badDate + r.badAmount;
-  if (unread >= 0.05 * r.read) warnings.push(`${nf.format(unread)} dòng trong ${nf.format(r.read)} không đọc được và không được tính, nên danh sách có thể sai. Ví dụ: ${r.examples.map((e) => `dòng ${e.line}: "${e.text}"`).join("; ")}.`);
-  else if (unread) warnings.push(`${nf.format(unread)} dòng không đọc được, ví dụ dòng ${r.examples[0].line}: "${r.examples[0].text}".`);
-  if (r.guessedOrder) warnings.push("Ngày nào trong tệp cũng đọc được theo hai thứ tự. Trang đang đọc là ngày/tháng/năm; nếu tệp viết tháng trước, hãy đổi ở mục “Trang đang đọc tệp thế nào?”.");
-  if (r.stray && !r.strayDropped) warnings.push(`Đang giữ ${nf.format(r.stray)} dòng có ngày ở tương lai hoặc cách xa phần còn lại, theo bạn chọn.`);
+  if (unread >= 0.05 * r.read) warnings.push(`${nf.format(unread)} of ${count(r.read, "line")} could not be read and ${unread === 1 ? "is" : "are"} not counted, so the list may be wrong. For example ${r.examples.map((e) => `line ${e.line}: "${e.text}"`).join("; ")}.`);
+  else if (unread) warnings.push(`${count(unread, "line")} could not be read, for example line ${r.examples[0].line}: "${r.examples[0].text}".`);
+  if (r.guessedOrder) warnings.push("Every date in this file can be read in two orders. The page takes them as day/month/year; if your file puts the month first, change it under “How is the file being read?”.");
+  if (r.stray && !r.strayDropped) warnings.push(`Keeping ${count(r.stray, "line")} dated in the future or far from the rest, as you chose.`);
   $("warnings").hidden = !warnings.length;
   $("warnings").replaceChildren(...warnings.map((w) => el("p", { textContent: w })));
 
-  const col = (i) => r.header[i] || `cột ${i + 1}`;
-  $("reading-note").textContent = `Mã khách lấy từ cột “${col(r.columns.customer)}”, ngày từ “${col(r.columns.date)}” (${r.order === "mdy" ? "tháng/ngày/năm" : "ngày/tháng/năm"}), số tiền từ “${col(r.columns.amount)}”. Dòng đầu đọc được: “${r.seen.date}” là ngày ${date(r.seen.day)}, “${r.seen.amount}” là ${money(r.seen.value)}.${r.guessedDecimal ? " Nhóm ba chữ số được hiểu là hàng nghìn." : ""}`;
+  const col = (i) => r.header[i] || `column ${i + 1}`;
+  $("reading-note").textContent = `Customers come from the column “${col(r.columns.customer)}”, dates from “${col(r.columns.date)}” (${r.order === "mdy" ? "month/day/year" : "day/month/year"}), amounts from “${col(r.columns.amount)}”. In the first line that could be read, “${r.seen.date}” is ${date(r.seen.day)} and “${r.seen.amount}” is ${money(r.seen.value)}.${r.guessedDecimal ? " Groups of three digits are taken as thousands." : ""}`;
   fillReading($("columns-now"), r.header, r.columns, r.order, r.decimal);
 
   if (!touched.has("cost")) $("plan").elements.cost.value = state.typicalAmount >= 10000 ? 5000 : 2;
@@ -432,7 +435,7 @@ function save(name, rows) {
 
 $("download").onclick = () => {
   const plan = planValues();
-  save("danh-sach-goi.csv", [["thu_tu", "ma_khach", "kha_nang_ngung_mua", `chi_nam_qua_quy_ra_${state.horizon}_ngay`, "lai_ky_vong", "vi_sao"],
+  save("call-list.csv", [["rank", "customer", "chance_of_leaving", `last_year_spending_per_${state.horizon}_days`, "expected_profit", "why"],
     ...pool().slice(0, plan.calls).map((c, i) => [i + 1, c.id, c.p.toFixed(3), c.value.toFixed(0), gainOf(c, plan).toFixed(1), reasons(c)])]);
 };
 
@@ -441,16 +444,16 @@ $("trial-download").onclick = () => {
   let seed = 20240101;                       // fixed, so the same file is split the same way every time
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   const order = group.map((c) => [random(), c]).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
-  save("thu-nghiem-goi-khong-goi.csv", [["ma_khach", "nhom", "kha_nang_ngung_mua"], ...order.map((c, i) => [c.id, i % 2 ? "khong_goi" : "goi", c.p.toFixed(3)])]);
+  save("call-test-split.csv", [["customer", "group", "chance_of_leaving"], ...order.map((c, i) => [c.id, i % 2 ? "do_not_call" : "call", c.p.toFixed(3)])]);
 };
 
 function renderStudy(study) {
-  const sets = [["online_retail", "Quà tặng (Anh)"], ["cdnow", "Đĩa nhạc (Mỹ)"]];
-  const n3 = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-  const titles = sets.map(([k, label]) => `${label}, ${nf.format(study[k].customers)} khách`);
+  const sets = [["online_retail", "Gifts (UK)"], ["cdnow", "CDs (US)"]];
+  const n3 = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  const titles = sets.map(([k, label]) => `${label}, ${count(study[k].customers, "customer")}`);
   const cell = (textContent, label) => { const td = el("td", { textContent }); if (label) td.dataset.label = label; return td; };
   $("study").replaceChildren(
-    el("thead", {}, el("tr", {}, ...["Cách", ...titles].map((t) => el("th", { textContent: t })))),
+    el("thead", {}, el("tr", {}, ...["Method", ...titles].map((t) => el("th", { textContent: t })))),
     el("tbody", {}, ...Object.keys(METHOD).map((m) => el("tr", {}, cell(METHOD[m]), ...sets.map(([k], j) => {
       const { value, ci } = study[k].methods[m].pr_auc;
       return cell(`${n3.format(value)} (${n3.format(ci[0])}–${n3.format(ci[1])})`, titles[j]);

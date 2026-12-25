@@ -1,6 +1,6 @@
 # Customer Retention Planner
 
-Drop a shop's order file (customer, date, amount) and get the customer groups in plain words, the list of customers worth calling this week with a reason for each, and the expected profit or loss of those calls. Everything is computed in the browser, so the file never leaves the machine. The page itself is in Vietnamese.
+Drop a shop's order file (customer, date, amount) and get the customer groups in plain words, the list of customers worth calling this week with a reason for each, and the expected profit or loss of those calls. Everything is computed in the browser, so the file never leaves the machine.
 
 **Live demo:** https://tranlynhathao.github.io/Customer-Retention-Planner/
 
@@ -86,6 +86,6 @@ python scripts/study.py && python scripts/compare.py
 | Dropped | 235,287 without customer id; 22,523 repeated between the two sheets; 3,673 fees and postage; 60 zero | 80 zero |
 | Kept | 805,828 (17,641 of them returns) from 5,875 customers | 69,579 from 23,502 customers |
 
-The sample in the page (`web/data/mau-don-hang.csv`) is Online Retail II summed by customer and day. Chen, D. (2012). Online Retail II. UCI Machine Learning Repository. https://doi.org/10.24432/C5CG6D
+The sample in the page (`web/data/sample-orders.csv`) is Online Retail II summed by customer and day. Chen, D. (2012). Online Retail II. UCI Machine Learning Repository. https://doi.org/10.24432/C5CG6D
 
 The code is under [Apache-2.0](LICENSE). Data keep their own licences.

@@ -82,7 +82,7 @@ def test_bgnbd_recovers_the_parameters_it_was_simulated_from():
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 @pytest.mark.parametrize("source", ["sample", "synthetic"])
 def test_page_matches_python(tmp_path, source):
-    path = ROOT / "web" / "data" / "mau-don-hang.csv"
+    path = ROOT / "web" / "data" / "sample-orders.csv"
     if source == "synthetic":
         path = tmp_path / "orders.csv"
         day = lambda n: (dt.date(1970, 1, 1) + dt.timedelta(days=n)).isoformat()
