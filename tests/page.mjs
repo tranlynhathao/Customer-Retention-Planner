@@ -122,10 +122,25 @@ const page = await fresh(1440);
 assert.equal(await drop(page, "vn.csv", readFileSync(new URL("./fixtures/vietnamese-orders.csv", import.meta.url))), "ok");
 assert.match(await page.textContent("#summary"), /10 lines from 5 Jan 2025 to 31 Dec 2025, 3 customers/);
 assert.match(await page.textContent("#trust-lead"), /history is short/);
+// three customers are too few: no chance, no profit, no call list, and the page says why
+assert.match(await page.innerText("#warnings"), /Too little to say who is leaving: 3 customers/);
+assert.deepEqual(await page.locator("#list tbody tr").evaluateAll((rows) => rows.map((r) => [r.cells[5].textContent, r.cells[7].textContent, r.querySelector("input").checked])), Array(3).fill(["–", "–", false]));
+assert.doesNotMatch(await page.innerText("#customer"), /Chance|profit/);
+assert.equal(await page.isDisabled("#download"), true);
 // the small example that the page offers
 assert.equal(await drop(page, "small-example.csv", readFileSync(join(WEB, "data", "small-example.csv"))), "ok");
 assert.match(await page.textContent("#summary"), /10 lines from 5 Jan 2025 to 31 Dec 2025, 3 customers\. 1 refund line/);
 assert.equal(await page.evaluate(() => window.shopResult.customers.find((c) => c.id === "C002").spend365), 485);
+// the day of the last purchase is the one in the file
+const lastDays = await page.evaluate(() => window.shopResult.customers.map((c) => [c.id, c.days.at(-1)]));
+for (const [id, day] of lastDays) {
+  await page.locator("#list .id button", { hasText: id }).click();
+  assert.match(await page.innerText("#customer"), new RegExp(`Last bought\\s+${new Date(day * 864e5).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`));
+}
+// a hundred customers over a hundred days: a list, with a warning that nothing could be checked
+assert.equal(await drop(page, "mid.csv", "customer,date,amount\n" + Array.from({ length: 400 }, (_, i) => `K${i % 100},${new Date(Date.UTC(2025, 0, 1 + (i * 7) % 100)).toISOString().slice(0, 10)},${10 + i % 9}`).join("\n")), "ok");
+assert.match(await page.innerText("#warnings"), /have not been checked on this shop/);
+assert.equal(await page.isDisabled("#download"), false);
 // commas as decimal mark, quoted thousands with commas
 assert.equal(await drop(page, "dec.csv", 'ma_khach,ngay,so_tien\nA,31/12/2025,"1,250,000"\nB,1/1/2025,"99,000"\n'), "ok");
 assert.equal(await drop(page, "dec2.csv", "ma_khach;ngay;so_tien\nA;31/12/2025;1.234,56\nB;1/1/2025;7,5\n"), "ok");

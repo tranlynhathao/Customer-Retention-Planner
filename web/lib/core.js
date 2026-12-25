@@ -1,6 +1,8 @@
 // Everything the page computes. The same steps as scripts/core.py; tests/test_core.py compares the two.
 export const H_CHOICES = [30, 60, 90, 120, 180];
 export const ACTIVE = 365, MIN_HISTORY = 180, STEP = 30, K_GROUPS = 4;
+/** Below this the order of the customers came out close to chance in scripts/small_files.mjs, so no chances are shown. */
+export const MIN_CUSTOMERS = 50, MIN_DAYS = 60;
 export const METHODS = ["recency", "rfm", "bgnbd", "logistic"];   // simplest first
 const RECENCY_BINS = [30, 60, 90, 180, 270];
 
@@ -385,6 +387,7 @@ export function analyse(rows, { horizon = null, onStep = () => {} } = {}) {
   customers.sort((a, b) => b.p * b.value - a.p * a.value || (a.id < b.id ? -1 : 1));
   return {
     horizon, cutoff, firstDay: shop.firstDay, lastDay: shop.lastDay, allCustomers: shop.ids.length,
+    thin: customers.length < MIN_CUSTOMERS || shop.lastDay - shop.firstDay + 1 < MIN_DAYS,
     test, customers,
   };
 }

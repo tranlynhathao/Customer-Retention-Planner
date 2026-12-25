@@ -75,6 +75,11 @@ test("a short history falls back to BG/NBD without a backtest", () => {
   assert.ok(out.customers.every((c) => c.p >= 0 && c.p <= 1));
 });
 
+test("a file with few customers or few days is marked as too thin", () => {
+  const rows = (customers, days) => Array.from({ length: 400 }, (_, i) => [`K${i % customers}`, 20000 + (i * 7) % days, 10]);
+  assert.deepEqual([analyse(rows(49, 100)).thin, analyse(rows(50, 59)).thin, analyse(rows(50, 60)).thin], [true, true, false]);
+});
+
 test("trial size and average precision", () => {
   assert.equal(trialSize(0.5, 0.6), 388);
   assert.equal(trialSize(0.5, 0.5), null);
