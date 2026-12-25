@@ -54,7 +54,8 @@ The page stops and asks when a file can be read two ways (two date orders, two w
 - Both datasets are old (1997–1998 and 2009–2011) and neither is Vietnamese. The page's own replay on your file matters more than these tables.
 - The rule was written after looking at the earlier cutoffs, before the last one.
 - BG/NBD is fitted with a small penalty that pulls its parameters towards zero. It was part of what was scored.
-- A file shorter than about a year cannot be replayed; the page then says so and uses BG/NBD.
+- A file shorter than about a year cannot be replayed; the page then says so above the list and uses BG/NBD.
+- With fewer than 50 customers or 60 days of orders the page gives no chances and no call list. On copies of the gift shop cut down to 30 days, the area under the ROC curve was 0.51 to 0.61, where 0.5 is chance; with 20 customers it fell to between 0.27 and 0.60 in the worst tenth of the copies (`node scripts/small_files.mjs`).
 - Reads CSV, not Excel. Not tested on a real phone.
 
 ## Run it

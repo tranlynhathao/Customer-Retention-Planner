@@ -1,4 +1,4 @@
-import { median, trialSize } from "./lib/core.js";
+import { median, MIN_CUSTOMERS, MIN_DAYS, trialSize } from "./lib/core.js";
 import { guessColumns } from "./lib/parse.js";
 
 const $ = (id) => document.getElementById(id);
@@ -126,11 +126,15 @@ async function sample() {
 
 /* ---------- reading the result ---------- */
 
+/** Days between a last purchase and the last day in the file; the model itself counts from the day after. */
+const silence = (recency) => recency - 1;
+const ago = (recency) => (silence(recency) ? `${count(silence(recency), "day")} ago` : "on the last day of the file");
+
 function reasons(c) {
   const out = [];
-  if (c.visits === 1) out.push(`Bought on one day only, ${count(c.recency, "day")} ago; no buying habit yet`);
-  else if (c.recency > 1.5 * c.gap) out.push(`Silent for ${count(c.recency, "day")}, yet usually buys every ${Math.round(Math.max(c.gap, 1)) === 1 ? "day" : `${nf.format(c.gap)} days`}`);
-  else out.push(`Bought on ${count(c.visits, "day")}, last ${count(c.recency, "day")} ago`);
+  if (c.visits === 1) out.push(`Bought on one day only, ${ago(c.recency)}; no buying habit yet`);
+  else if (c.recency > 1.5 * c.gap) out.push(`Silent for ${count(silence(c.recency), "day")}, yet usually buys every ${Math.round(Math.max(c.gap, 1)) === 1 ? "day" : `${nf.format(c.gap)} days`}`);
+  else out.push(`Bought on ${count(c.visits, "day")}, most recently ${ago(c.recency)}`);
   const usual90 = (c.spend365 * 90) / Math.min(Math.max(c.tenure, 90), 365);
   if (c.tenure > 180 && usual90 > 0 && c.spend90 < 0.5 * usual90) out.push(c.spend90 > 0 ? "spent less than half their usual in the last 3 months" : "spent nothing in the last 3 months");
   if (c.refundShare > 0.2) out.push(`often returns goods (${pct(c.refundShare)} of the value)`);
@@ -175,6 +179,9 @@ function rhythm(c) {
 function renderPlan() {
   if (!state) return;
   const plan = planValues();
+  for (const id of ["download", "trial-download"]) $(id).disabled = state.thin;
+  if (state.thin) return renderThin(plan);
+  $("curve").parentElement.hidden = false;
   const list = pool(), H = state.horizon;
   const chosen = list.slice(0, plan.calls);
   const total = chosen.reduce((s, c) => s + gainOf(c, plan), 0);
@@ -204,6 +211,20 @@ function renderPlan() {
   renderTrial(plan);
 }
 
+/** Too few customers or days for a chance that means anything: the page shows what it read and nothing it would have to guess. */
+function renderThin(plan) {
+  $("money").replaceChildren(el("div", { className: "first" }, el("dt", { textContent: "Expected profit" }), el("dd", {}, "–", el("small", { textContent: "too little data to say" }))));
+  $("curve").parentElement.hidden = true;
+  $("examples-note").textContent = "";
+  $("list-title").textContent = `${count(state.customers.length, "customer")} read, no call list`;
+  $("value-note").textContent = "Ordered by last year's spending.";
+  $("th-spend").textContent = `Spending, ${state.horizon} days`;
+  $("years").replaceChildren(...axis());
+  drawList([], plan);
+  $("half-call").textContent = $("half-not").textContent = "–";
+  $("trial-size").textContent = "There is too little data to plan a test.";
+}
+
 /** Everyone in the order of calling: a tick means on this week's list, a line marks where the calls run out. */
 function drawList(chosen, plan) {
   const called = new Set(chosen.map((c) => c.id)), all = roll();
@@ -213,17 +234,17 @@ function drawList(chosen, plan) {
   let place = 0;
   const rows = [];
   all.slice(0, shown).forEach((c, k) => {
-    if (k === until && k) rows.push(el("tr", { className: "cut" }, el("td", { colSpan: phone.matches ? 5 : 8, textContent: `Not called this week with ${count(plan.calls, "call")}. Next in line:` })));
+    if (k === until && k && !state.thin) rows.push(el("tr", { className: "cut" }, el("td", { colSpan: phone.matches ? 5 : 8, textContent: `Not called this week with ${count(plan.calls, "call")}. Next in line:` })));
     const gain = gainOf(c, plan), call = called.has(c.id), out = struck.has(c.id);
     const tick = el("input", { type: "checkbox", checked: call });
     tick.setAttribute("aria-label", out ? `Put ${c.id} back on the list` : call ? `Leave ${c.id} out this week` : `${c.id} is not on this week's list`);
-    tick.disabled = !call && !out;
+    tick.disabled = state.thin || (!call && !out);
     tick.onchange = () => leaveOut(c.id, !out);
     const name = el("button", { type: "button", textContent: c.id });
     const cell = (className, ...inside) => el("td", { className }, ...inside);
-    const row = el("tr", { className: `${call ? "called" : ""}${out ? " out" : ""}${gain > 0 ? "" : " nogain"}` },
+    const row = el("tr", { className: `${call ? "called" : ""}${out ? " out" : ""}${gain > 0 || state.thin ? "" : " nogain"}` },
       cell("tick", el("label", {}, tick)), cell("num rank", call ? String(place += 1) : ""), cell("id", name), cell("strip"),
-      cell("num last", c.recency ? `${count(c.recency, "day")} ago` : "that day"), cell("num", pct(c.p)), cell("num spend", money(c.value)), cell("num", money(gain)));
+      cell("num last", silence(c.recency) ? `${count(silence(c.recency), "day")} ago` : "that day"), cell("num", state.thin ? "–" : pct(c.p)), cell("num spend", money(c.value)), cell("num", state.thin ? "–" : money(gain)));
     row.querySelector(".strip").innerHTML = rhythm(c);
     row.dataset.id = c.id;
     row.onclick = (e) => { if (!e.target.closest(".tick")) pick(c.id, true); };
@@ -251,15 +272,15 @@ function pick(id, asked = false) {
   const c = roll().find((x) => x.id === id), box = $("customer");
   if (!c) return void box.replaceChildren(el("h2", { id: "customer-name", textContent: "No customer to show" }));
   const plan = planValues(), out = struck.has(id), gain = gainOf(c, plan);
-  const facts = [["Chance of leaving", pct(c.p), "lead"], [gain > 0 ? "Expected profit of a call" : "Expected loss of a call", money(gain), "lead"], [`Spending per ${state.horizon} days`, money(c.value)],
+  const facts = [...(state.thin ? [] : [["Chance of leaving", pct(c.p), "lead"], [gain > 0 ? "Expected profit of a call" : "Expected loss of a call", money(gain), "lead"]]), [`Spending per ${state.horizon} days`, money(c.value)],
     ["Spent in the last year", money(c.spend365)], ["Spent in the last 90 days", money(c.spend90)], ["Days with a purchase", nf.format(c.visits)],
-    ...(c.visits > 1 ? [["Usually buys every", Math.round(Math.max(c.gap, 1)) === 1 ? "day" : `${nf.format(c.gap)} days`]] : []), ["Last bought", date(state.lastDay - c.recency)]];
+    ...(c.visits > 1 ? [["Usually buys every", Math.round(Math.max(c.gap, 1)) === 1 ? "day" : `${nf.format(c.gap)} days`]] : []), ["Last bought", date(state.cutoff - c.recency)]];
   const history = el("div", { className: "history" });
   history.innerHTML = rhythm(c);
   history.append(el("div", { className: "axis", ariaHidden: "true" }, ...axis()));
   box.replaceChildren(
     el("div", { className: "who" }, el("h2", { id: "customer-name", textContent: `Customer ${c.id}` }),
-      el("button", { type: "button", textContent: out ? "Put back" : "Leave out this week", onclick: () => { leaveOut(id, !out); box.querySelector("button").focus(); } })),
+      ...(state.thin ? [] : [el("button", { type: "button", textContent: out ? "Put back" : "Leave out this week", onclick: () => { leaveOut(id, !out); box.querySelector("button").focus(); } })])),
     el("p", { className: "why", textContent: reasons(c) }), history,
     el("dl", { className: "facts" }, ...facts.flatMap(([label, value, lead = ""]) => [el("dt", { textContent: label, className: lead }), el("dd", { textContent: value, className: lead })])));
   if (asked && narrow.matches) document.querySelector(".customer-pane").scrollIntoView();
@@ -269,6 +290,7 @@ function pick(id, asked = false) {
 function renderCaution(study) {
   const H = state.horizon, c = study.caution;
   $("as-of").textContent = `As of ${date(state.lastDay)}, the last day in the file, not today. Leaving: no purchase in the ${H} days after it.`;
+  if (state.thin) return void $("caution").replaceChildren(el("p", { textContent: "The chances of leaving are left out. On short and small copies of the sample shop, the order the page gave was often no better than chance." }));
   const own = state.test.mean?.[state.test.chosen];
   const share = own ? state.test.folds.reduce((s, f) => s + f.gone / f.customers, 0) / state.test.folds.length : 0;
   const met = own?.money_at_100, big = state.test.baseline?.biggest;
@@ -348,7 +370,7 @@ function renderGroups() {
       const strip = el("td", { className: "months-cell" });
       strip.innerHTML = months(g.list);
       return el("tr", {}, el("th", { scope: "row", textContent: g.name }), cell(1, nf.format(g.list.length)), cell(2, pct(g.spendShare)), strip,
-        cell(4, nf.format(Math.round(g.v))), cell(5, money(g.s)), cell(6, `${count(Math.round(g.r), "day")} ago`), cell(7, pct(g.risk)), cell(8, g.advice, "advice"));
+        cell(4, nf.format(Math.round(g.v))), cell(5, money(g.s)), cell(6, silence(Math.round(g.r)) ? `${count(silence(Math.round(g.r)), "day")} ago` : "that day"), cell(7, state.thin ? "–" : pct(g.risk)), cell(8, g.advice, "advice"));
     }))));
 }
 
@@ -364,8 +386,9 @@ function months(list) {
 function renderTrust() {
   const { test, horizon } = state;
   const table = $("trust");
-  if (!test.mean) {
-    $("trust-lead").textContent = `The order history is short (${count(state.lastDay - state.firstDay + 1, "day")}), too short to replay the past. The page uses ${METHOD.bgnbd}, which needs no labelled past to learn from. Treat the chances as estimates that have not been checked on your shop.`;
+  if (!test.mean || state.thin) {
+    const why = test.mean ? `${count(state.customers.length, "customer")} are too few to replay the past.` : `The order history is short (${count(state.lastDay - state.firstDay + 1, "day")}), too short to replay the past.`;
+    $("trust-lead").textContent = `${why} ${state.thin ? "With this little data the page gives no chances at all." : `The page uses ${METHOD.bgnbd}, which needs no labelled past to learn from. Treat the chances as estimates that have not been checked on your shop.`}`;
     table.replaceChildren();
     $("hundred").replaceChildren();
     $("trust-note").textContent = "";
@@ -421,6 +444,7 @@ async function show() {
   if (mine !== ticket) return;
   if (!study) return fail("The figures from the tests did not load, so the list is not shown. Reload the page and open the file again.");
   const r = state.report;
+  if (state.thin) state.customers.sort((a, b) => b.spend365 - a.spend365 || (a.id < b.id ? -1 : 1));
   document.body.classList.remove("busy");
   $("problem").hidden = true;
   $("results").hidden = false;
@@ -438,6 +462,8 @@ async function show() {
   else if (unread) warnings.push(`${count(unread, "line")} could not be read, for example line ${r.examples[0].line}: "${r.examples[0].text}".`);
   if (r.guessedOrder) warnings.push("Every date in this file can be read in two orders. The page takes them as day/month/year; if your file puts the month first, change it under “About this file”.");
   if (r.stray && !r.strayDropped) warnings.push(`Keeping ${count(r.stray, "line")} dated in the future or far from the rest, as you chose.`);
+  if (state.thin) warnings.unshift(`Too little to say who is leaving: ${count(state.customers.length, "customer")} bought in the last year of a file that covers ${count(state.lastDay - state.firstDay + 1, "day")}. A call list needs at least ${MIN_CUSTOMERS} customers and ${MIN_DAYS} days.`);
+  else if (!state.test.mean) warnings.push("The chances of leaving have not been checked on this shop: its history is too short to replay. Use them with care.");
   $("warnings").hidden = !warnings.length;
   $("warnings").replaceChildren(...warnings.map((w) => el("p", { textContent: w })));
 
