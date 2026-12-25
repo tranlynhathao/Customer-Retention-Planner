@@ -380,7 +380,8 @@ export function analyse(rows, { horizon = null, onStep = () => {} } = {}) {
   const value = valuePerHorizon(now, horizon);
   onStep("Chia nhóm khách");
   const label = groups(now);
-  const customers = now.map((r, k) => ({ ...r, id: shop.ids[r.i], p: prob[k], value: value[k], group: label.length ? label[k] : null }));
+  const bought = (h) => h.flatMap(([d, pos]) => (pos > 0 ? [d] : []));
+  const customers = now.map((r, k) => ({ ...r, id: shop.ids[r.i], days: bought(shop.hist[r.i]), p: prob[k], value: value[k], group: label.length ? label[k] : null }));
   customers.sort((a, b) => b.p * b.value - a.p * a.value || (a.id < b.id ? -1 : 1));
   return {
     horizon, cutoff, firstDay: shop.firstDay, lastDay: shop.lastDay, allCustomers: shop.ids.length,

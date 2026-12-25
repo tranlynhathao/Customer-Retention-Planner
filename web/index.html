@@ -3,14 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffe64f">
 <title>Sổ Gọi Khách: khách nào sắp mất, tuần này gọi ai</title>
 <meta name="description" content="Thả tệp đơn hàng, nhận danh sách khách nên gọi tuần này, kèm lý do và ước tính lời lỗ. Tệp không rời máy bạn.">
+<link rel="icon" href="favicon.svg">
+<link rel="preload" href="fonts/firaxc800-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <header class="top">
-  <div class="wrap">
-    <h1>Sổ Gọi Khách</h1>
+  <h1>Sổ Gọi Khách</h1>
+  <div class="open">
     <p class="lead">Khách nào sắp ngừng mua, tuần này nên gọi ai, và gọi như vậy lời hay lỗ.</p>
     <div id="drop" class="drop">
       <label class="button primary" for="file">Chọn tệp đơn hàng (CSV)</label>
@@ -23,7 +26,7 @@
   </div>
 </header>
 
-<main class="wrap">
+<main>
   <section id="problem" class="problem" hidden>
     <h2 id="problem-title">Chưa đọc được tệp</h2>
     <p id="problem-text"></p>
@@ -33,74 +36,91 @@
   </section>
 
   <div id="results" hidden>
-    <p id="summary" class="summary"></p>
-    <details id="reading">
-      <summary>Trang đang đọc tệp thế nào? Xem và đổi</summary>
-      <p id="reading-note" class="note"></p>
-      <form id="columns-now" class="reading"></form>
-    </details>
-    <div id="warnings" class="warnings" role="alert" hidden></div>
+    <nav class="tabs" aria-label="Các phần của sổ"><a href="#call">Gọi ai</a><a href="#groups-part">Nhóm khách</a><a href="#trust-part">Tin được không</a><a href="#trial-part">Thử thật</a></nav>
 
     <section id="call" aria-labelledby="h-call">
-      <h2 id="h-call">Tuần này gọi ai</h2>
-      <p id="as-of" class="as-of"></p>
-      <form id="plan" class="controls">
-        <label>Số cuộc gọi làm được <input name="calls" type="number" min="1" step="1" value="30" inputmode="numeric"></label>
-        <label>Chi phí một cuộc <span class="example">số ví dụ, hãy thay</span><input name="cost" type="number" min="0" step="any" value="2" inputmode="decimal"></label>
-        <label>Giữ được, % người sắp đi <span class="example">số ví dụ, hãy thay</span><input name="save" type="number" min="0" max="100" step="any" value="10" inputmode="decimal"></label>
-        <label>Lãi gộp, % doanh thu <span class="example">số ví dụ, hãy thay</span><input name="margin" type="number" min="0" max="100" step="any" value="30" inputmode="decimal"></label>
-      </form>
-      <p id="examples-note" class="note"></p>
-      <label class="check"><input id="repeat" type="checkbox"> Chỉ xem khách đã mua từ hai ngày trở lên</label>
-      <dl id="money" class="tiles"></dl>
-      <figure>
-        <div id="curve"></div>
-        <figcaption id="curve-note"></figcaption>
-      </figure>
-      <div class="row">
-        <h3 id="list-title"></h3>
-        <button id="download" class="button">Tải danh sách (CSV)</button>
+      <div class="running">
+        <h2 id="h-call">Tuần này gọi ai</h2>
+        <p id="guide" aria-hidden="true"></p>
       </div>
-      <div id="caution" class="caution"></div>
-      <table class="calls">
-        <thead><tr><th>#</th><th>Mã khách</th><th>Khả năng ngừng mua</th><th id="th-value">Chi năm qua quy ra</th><th>Vì sao</th><th>Lãi kỳ vọng</th></tr></thead>
-        <tbody id="list"></tbody>
-      </table>
-      <button id="more" class="button" type="button"></button>
-      <p id="value-note" class="note"></p>
+      <div id="warnings" class="warnings" role="alert" hidden></div>
+      <div class="desk">
+        <form id="plan" class="controls">
+          <label class="calls-field">Số cuộc gọi làm được <input name="calls" type="number" min="1" step="1" value="30" inputmode="numeric"></label>
+          <label>Chi phí một cuộc <span class="example">số ví dụ, hãy thay</span><input name="cost" type="number" min="0" step="any" value="2" inputmode="decimal"></label>
+          <label>Giữ được, % người sắp đi <span class="example">số ví dụ, hãy thay</span><input name="save" type="number" min="0" max="100" step="any" value="10" inputmode="decimal"></label>
+          <label>Lãi gộp, % doanh thu <span class="example">số ví dụ, hãy thay</span><input name="margin" type="number" min="0" max="100" step="any" value="30" inputmode="decimal"></label>
+        </form>
+        <dl id="money" class="money"></dl>
+        <figure>
+          <div id="curve"></div>
+          <figcaption id="curve-note"></figcaption>
+        </figure>
+        <p id="examples-note" class="note"></p>
+        <label class="check"><input id="repeat" type="checkbox"> Chỉ xem khách đã mua từ hai ngày trở lên</label>
+      </div>
+      <div class="pages">
+        <div class="row">
+          <h3 id="list-title"></h3>
+          <button id="download" class="button">Tải danh sách (CSV)</button>
+        </div>
+        <p id="as-of" class="as-of"></p>
+        <div id="caution" class="caution"></div>
+        <p class="key"><svg viewBox="0 0 150 18" aria-hidden="true"><path d="M0 14h150"/><path class="bought" d="M8 2v12M34 2v12M58 2v12"/><path class="missed" d="M82 3.500h5v10h-5zM106 3.500h5v10h-5zM130 3.500h5v10h-5z"/></svg> Vạch đặc là lần mua trong hai năm gần nhất. Vạch rỗng là lần đáng lẽ đã mua, nếu khách giữ nhịp cũ; người mua dày thì các vạch ấy liền thành một dải. Bấm vào một khách để gạch tên, chẳng hạn người bạn vừa gọi tuần trước; người kế tiếp được khoanh thay.</p>
+        <div id="list" class="list"></div>
+        <button id="more" class="button" type="button"></button>
+        <p id="value-note" class="note"></p>
+        <p id="summary" class="note"></p>
+        <details id="reading">
+          <summary>Trang đang đọc tệp thế nào? Xem và đổi</summary>
+          <p id="reading-note" class="note"></p>
+          <form id="columns-now" class="reading"></form>
+        </details>
+      </div>
     </section>
 
-    <section aria-labelledby="h-groups">
-      <h2 id="h-groups">Các nhóm khách</h2>
+    <section id="groups-part" aria-labelledby="h-groups">
+      <div class="running"><h2 id="h-groups">Các nhóm khách</h2></div>
       <div id="groups" class="groups"></div>
       <p id="gone-long" class="note"></p>
     </section>
 
-    <section aria-labelledby="h-trust">
-      <h2 id="h-trust">Tin được đến đâu</h2>
-      <p id="trust-lead"></p>
-      <div class="scroll"><table id="trust" class="plain"></table></div>
-      <p id="trust-note" class="note"></p>
-      <label class="inline">Coi là "ngừng mua" khi không mua trong
-        <select id="horizon"><option value="">tự chọn theo dữ liệu</option><option>30</option><option>60</option><option>90</option><option>120</option><option>180</option></select> ngày tới</label>
-      <details id="study-box">
-        <summary>Đã thử trên hai bộ dữ liệu công khai: máy học có hơn cách đơn giản không?</summary>
-        <div class="scroll"><table id="study" class="plain"></table></div>
-        <p class="note">Số là PR-AUC ở mốc chấm cuối, chỉ mở một lần (càng cao càng tốt), trong ngoặc là khoảng tin cậy 95% khi lấy mẫu lại khách ở đúng mốc đó (chưa tính chuyện mùa này khác mùa kia). Phần khớp xác suất có tên BG/NBD là một công thức thống kê về nhịp mua, không cần dạy từ nhãn. LightGBM, mô hình máy học mạnh nhất, xếp hạng nhỉnh hơn một chút (hơn BG/NBD 0,017 trên bộ quà tặng) nhưng trên bộ đó không giúp 100 hay 500 cuộc gọi chạm tới nhiều tiền hơn một cách chắc chắn, nên trang không dùng.</p>
-      </details>
+    <section id="trust-part" aria-labelledby="h-trust">
+      <div class="running"><h2 id="h-trust">Tin được đến đâu</h2></div>
+      <div class="trust">
+        <div>
+          <div id="hundred" class="hundred"></div>
+          <p id="trust-lead"></p>
+          <label class="inline">Coi là "ngừng mua" khi không mua trong
+            <select id="horizon"><option value="">tự chọn theo dữ liệu</option><option>30</option><option>60</option><option>90</option><option>120</option><option>180</option></select> ngày tới</label>
+        </div>
+        <div>
+          <div class="scroll"><table id="trust" class="plain"></table></div>
+          <p id="trust-note" class="note"></p>
+          <details id="study-box">
+            <summary>Đã thử trên hai bộ dữ liệu công khai: máy học có hơn cách đơn giản không?</summary>
+            <div class="scroll"><table id="study" class="plain"></table></div>
+            <p class="note">Số là PR-AUC ở mốc chấm cuối, chỉ mở một lần (càng cao càng tốt), trong ngoặc là khoảng tin cậy 95% khi lấy mẫu lại khách ở đúng mốc đó (chưa tính chuyện mùa này khác mùa kia). Phần khớp xác suất có tên BG/NBD là một công thức thống kê về nhịp mua, không cần dạy từ nhãn. LightGBM, mô hình máy học mạnh nhất, xếp hạng nhỉnh hơn một chút (hơn BG/NBD 0,017 trên bộ quà tặng) nhưng trên bộ đó không giúp 100 hay 500 cuộc gọi chạm tới nhiều tiền hơn một cách chắc chắn, nên trang không dùng.</p>
+          </details>
+        </div>
+      </div>
     </section>
 
-    <section aria-labelledby="h-trial" class="trial">
+    <section id="trial-part" aria-labelledby="h-trial" class="trial">
       <h2 id="h-trial">Gọi điện có giữ được khách không? Chưa ai biết</h2>
-      <p>Trang này đoán <b>ai sắp ngừng mua</b>. Nó <b>không</b> biết cuộc gọi của bạn có làm họ quay lại hay không: có người vẫn đi, có người chẳng cần gọi cũng quay lại. Muốn biết, hãy thử: chia ngẫu nhiên khách đáng gọi thành hai nửa, chỉ gọi một nửa, rồi đếm sau đó mỗi nửa còn bao nhiêu người mua.</p>
-      <p id="trial-size"></p>
-      <button id="trial-download" class="button">Tải danh sách đã chia ngẫu nhiên gọi / không gọi</button>
+      <div class="halves" aria-hidden="true"><p><b>Gọi</b><span id="half-call"></span></p><p><b>Không gọi</b><span id="half-not"></span></p></div>
+      <div class="trial-text">
+        <p>Trang này đoán <b>ai sắp ngừng mua</b>. Nó <b>không</b> biết cuộc gọi của bạn có làm họ quay lại hay không: có người vẫn đi, có người chẳng cần gọi cũng quay lại. Muốn biết, hãy thử: chia ngẫu nhiên khách đáng gọi thành hai nửa, chỉ gọi một nửa, rồi đếm sau đó mỗi nửa còn bao nhiêu người mua.</p>
+        <p id="trial-size"></p>
+        <button id="trial-download" class="button">Tải danh sách đã chia ngẫu nhiên gọi / không gọi</button>
+      </div>
     </section>
   </div>
 </main>
 
-<footer class="wrap">
+<footer>
   <p>Dữ liệu mẫu: <a href="https://archive.ics.uci.edu/dataset/502/online+retail+ii">Online Retail II</a>, Chen, D. (2012), UCI Machine Learning Repository, giấy phép <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Đã gộp theo khách và ngày, bỏ dòng thiếu mã khách và dòng phí. Đây là một cửa hàng quà tặng trực tuyến ở Anh giai đoạn 2009–2011, nhiều khách mua buôn; tiền tính bằng bảng Anh.</p>
+  <p><a href="https://github.com/tranlynhathao/Customer-Retention-Planner">Mã nguồn và cách đo</a>. Chữ: Fira Sans (SIL OFL).</p>
 </footer>
 <script type="module" src="app.js"></script>
 </body>

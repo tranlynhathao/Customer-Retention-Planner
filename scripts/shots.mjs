@@ -12,6 +12,7 @@ for (const [name, width, height, scale, anchor] of [["portfolio-desktop-3840x216
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
   await page.goto("http://127.0.0.1:8823/");
   await page.waitForSelector("body[data-done=ok]");
+  await page.waitForTimeout(2500); // the rings are drawn one after another
   if (anchor) await page.evaluate((a) => scrollTo(0, document.querySelector(a).getBoundingClientRect().top + scrollY - 12), anchor);
   await page.screenshot({ path: `${out}/${name}.png` });
   await page.close();
