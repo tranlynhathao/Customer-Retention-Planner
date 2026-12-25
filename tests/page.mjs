@@ -39,7 +39,7 @@ const noSideScroll = async (page, where) => assert.ok(await page.evaluate(() => 
 const measured = {};
 
 // sample data: the browser gives what the same code gives under Node (which tests/test_core.py holds to Python)
-const expected = analyse(readOrders(readFileSync(join(WEB, "data", "mau-don-hang.csv"), "utf8")).rows);
+const expected = analyse(readOrders(readFileSync(join(WEB, "data", "sample-orders.csv"), "utf8")).rows);
 for (const width of [1440, 390]) {
   const page = await fresh(width);
   const got = await page.evaluate(() => window.shopResult);
@@ -60,7 +60,7 @@ for (const width of [1440, 390]) {
     const [file] = await Promise.all([page.waitForEvent("download"), page.click(button)]);
     const lines = readFileSync(await file.path(), "utf8").split("\r\n");
     if (rows) assert.equal(lines.length, rows);
-    else assert.ok(lines.filter((l) => l.includes(",goi,")).length - lines.filter((l) => l.includes(",khong_goi,")).length <= 1);
+    else assert.ok(lines.filter((l) => l.includes(",call,")).length - lines.filter((l) => l.includes(",do_not_call,")).length <= 1);
   }
   await page.close();
 }
@@ -89,21 +89,25 @@ const page = await fresh(1440);
   await page.mouse.up();
   const calls = Number(await page.inputValue("input[name=calls]")), n = expected.customers.length;
   assert.ok(Math.abs(calls - n / 2) < n * 0.03, `half way along the curve gave ${calls} of ${n}`);
-  assert.match(await page.textContent("#list"), /khách nữa trong tệp tải về/);
+  assert.match(await page.textContent("#list"), /more customers in the downloaded file/);
   // the strip shows every purchase of the last two years
   const first = expected.customers[0];
   assert.equal(await page.locator("#list .entry").first().locator(".rhythm rect:not(.missed)").count(), first.days.filter((d) => d > expected.lastDay - 730).length);
 }
 // Vietnamese headers, semicolons, day-first dates, dots in money
-assert.equal(await drop(page, "vn.csv", readFileSync(join(WEB, "data", "tep-thu.csv"))), "ok");
-assert.match(await page.textContent("#summary"), /10 dòng từ 05\/01\/2025 đến 31\/12\/2025, 3 khách/);
-assert.match(await page.textContent("#trust-lead"), /còn ngắn/);
+assert.equal(await drop(page, "vn.csv", readFileSync(new URL("./fixtures/vietnamese-orders.csv", import.meta.url))), "ok");
+assert.match(await page.textContent("#summary"), /10 lines from 5 Jan 2025 to 31 Dec 2025, 3 customers/);
+assert.match(await page.textContent("#trust-lead"), /history is short/);
+// the small example that the page offers
+assert.equal(await drop(page, "small-example.csv", readFileSync(join(WEB, "data", "small-example.csv"))), "ok");
+assert.match(await page.textContent("#summary"), /10 lines from 5 Jan 2025 to 31 Dec 2025, 3 customers\. 1 refund line/);
+assert.equal(await page.evaluate(() => window.shopResult.customers.find((c) => c.id === "C002").spend365), 485);
 // commas as decimal mark, quoted thousands with commas
 assert.equal(await drop(page, "dec.csv", 'ma_khach,ngay,so_tien\nA,31/12/2025,"1,250,000"\nB,1/1/2025,"99,000"\n'), "ok");
 assert.equal(await drop(page, "dec2.csv", "ma_khach;ngay;so_tien\nA;31/12/2025;1.234,56\nB;1/1/2025;7,5\n"), "ok");
 // wrong column names: the page asks which is which, then works
 assert.equal(await drop(page, "cols.csv", "aaa,bbb,ccc\nx,31/12/2025,10\ny,1/12/2025,20\n"), "error");
-assert.match(await page.textContent("#problem-text"), /ba cột/);
+assert.match(await page.textContent("#problem-text"), /three columns/);
 if (shots) await page.screenshot({ path: join(shots, "wrong-columns-1440.png") });
 await page.selectOption("select[name=customer]", "0");
 await page.selectOption("select[name=date]", "1");
@@ -113,7 +117,7 @@ await page.click("#columns button");
 await settle(page);
 assert.equal(await page.evaluate(() => document.body.dataset.done), "ok");
 // unreadable files say why
-for (const [name, content, why] of [["empty.csv", "", /không có dòng/], ["text.csv", "ma_khach,ngay,so_tien\na,hôm qua,5\n", /Không đọc được/], ["book.xlsx", "PK\u0003\u0004", /Excel/]]) {
+for (const [name, content, why] of [["empty.csv", "", /no data lines/], ["text.csv", "ma_khach,ngay,so_tien\na,hôm qua,5\n", /No purchase could be read/], ["book.xlsx", "PK\u0003\u0004", /Excel/]]) {
   assert.equal(await drop(page, name, content), "error", name);
   assert.match(await page.textContent("#problem-text"), why, name);
 }
@@ -128,7 +132,7 @@ for (let i = 0; i < 100000; i++) big += `KH${Math.floor(random() ** 1.6 * 8000)}
 const started = Date.now();
 assert.equal(await drop(page, "big.csv", big), "ok");
 measured.rows_100000_seconds = (Date.now() - started) / 1000;
-assert.match(await page.textContent("#summary"), /100\.000 dòng/);
+assert.match(await page.textContent("#summary"), /100,000 lines/);
 await noSideScroll(page, "big file");
 
 assert.deepEqual(problems, []);

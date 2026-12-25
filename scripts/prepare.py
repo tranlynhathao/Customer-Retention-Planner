@@ -15,7 +15,7 @@ DATA = Path(os.environ.get("DATA_DIR", ROOT / "work"))
 
 
 def write(path, cells):
-    lines = ["ma_khach,ngay,so_tien"]
+    lines = ["customer_id,date,amount"]
     for (customer, day, sign), amount in sorted(cells.items()):
         if round(amount, 2) != 0:
             lines.append(f"{customer},{day.isoformat()},{amount:.2f}")
