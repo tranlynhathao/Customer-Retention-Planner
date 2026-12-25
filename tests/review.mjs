@@ -147,7 +147,7 @@ await check("R4 the cautions stand beside the list", async () => {
 await check("R5 one-day customers are marked and can be left out everywhere", async () => {
   const page = await ready();
   assert.match(await page.innerText("#call"), /quy ra 90 ngày/i);
-  assert.match(await page.innerText("#list tr:first-child"), /chưa có thói quen/);
+  assert.match(await page.innerText("#list .entry >> nth=0"), /chưa có thói quen/);
   assert.equal(await page.isChecked("#repeat"), false);
   const before = await page.innerText("#money");
   await page.check("#repeat");

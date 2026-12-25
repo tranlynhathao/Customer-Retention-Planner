@@ -18,6 +18,8 @@ let worker, text = null, state = null, isSample = false;
 let options = {};          // how the current file is to be read, where the owner has said
 let ticket = 0;            // whatever was started before the latest file is ignored
 const touched = new Set(); // which of the pre-filled numbers the owner has replaced
+const struck = new Set();  // customers the owner has crossed out
+let circled = new Set();   // customers whose ring is already drawn
 const studyReady = fetch("data/study.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 function run() {
@@ -80,6 +82,8 @@ function newFile(sampleData) {
   text = null;
   options = {};
   touched.clear();
+  struck.clear();
+  circled = new Set();
   const f = $("plan").elements;
   f.save.value = 10;
   f.margin.value = 30;
@@ -135,7 +139,26 @@ function planValues() {
 
 const gainOf = (c, p) => c.p * p.save * p.margin * c.value - p.cost;
 
-const pool = () => ($("repeat").checked ? state.customers.filter((c) => c.visits >= 2) : state.customers);
+const roll = () => ($("repeat").checked ? state.customers.filter((c) => c.visits >= 2) : state.customers);
+const pool = () => roll().filter((c) => !struck.has(c.id));
+
+const SPAN = 730; // the strips show two years
+/** Purchases as solid bars, and the ones missed at the customer's own pace as empty bars. */
+function rhythm(c) {
+  const start = state.lastDay - SPAN + 1, x = (day) => ((day - start) / SPAN) * 1000;
+  const last = c.days.at(-1), step = Math.max(c.gap, 1), missed = [];
+  if (c.visits > 1 && step < 6 && last + step <= state.lastDay) missed.push([x(last + step), 1000 - x(last + step)]);  // too close to tell apart: one band
+  else if (c.visits > 1) for (let d = last + step; d <= state.lastDay; d += step) missed.push([x(d), 8]);
+  return `<svg class="rhythm" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 38H1000"/>${
+    c.days.filter((d) => d >= start).map((d) => `<rect x="${x(d).toFixed(1)}" y="3" width="7" height="35"/>`).join("")}${
+    missed.map(([v, w]) => `<rect class="missed" x="${v.toFixed(1)}" y="7" width="${w.toFixed(1)}" height="30"/>`).join("")}</svg>`;
+}
+
+/** A ring drawn with a ballpoint, a little different each time. */
+function ring(k) {
+  const wob = (n) => ((k * 37 + n * 53) % 11) - 5;
+  return `<svg class="ring" viewBox="0 0 200 80" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M${60 + wob(1)} ${12 + wob(2) / 2}C${130 + wob(3)} ${-4 + wob(4) / 2} ${198 + wob(5) / 3} 12 194 ${42 + wob(6)}S${120 + wob(7)} ${80 + wob(8) / 4} ${66 + wob(9)} 73S-4 ${54 + wob(10)} 7 ${32 + wob(11)}S${70 + wob(12)} 3 ${118 + wob(13)} ${9 + wob(14) / 2}"/></svg>`;
+}
 
 /** Order of calling for these settings: the expected gain is highest for the most money at risk. */
 function renderPlan() {
@@ -150,38 +173,61 @@ function renderPlan() {
   const waiting = ["cost", "save", "margin"].filter((n) => !touched.has(n));
   for (const n of ["cost", "save", "margin"]) $("plan").elements[n].parentElement.querySelector(".example").hidden = touched.has(n);
   $("examples-note").textContent = waiting.length
-    ? "Ô ghi “số ví dụ” là số trang điền sẵn, không lấy từ tệp của bạn. Hãy thay bằng số thật của cửa hàng; chưa thay thì lãi lỗ bên dưới chỉ để minh họa. Phép tính cũng coi cuộc gọi giữ được cùng một tỉ lệ ở mọi khách."
+    ? "Ô ghi “số ví dụ” là số trang điền sẵn, không lấy từ tệp của bạn. Hãy thay bằng số thật của cửa hàng; chưa thay thì lãi lỗ ở đây chỉ để minh họa. Phép tính cũng coi cuộc gọi giữ được cùng một tỉ lệ ở mọi khách."
     : "Lãi lỗ tính theo số bạn nhập, và coi cuộc gọi giữ được cùng một tỉ lệ ở mọi khách.";
-  const tile = (label, value, note, bad) => el("div", { className: bad ? "bad" : "" }, el("dt", { textContent: label }), el("dd", { textContent: value }), el("small", { textContent: note }));
+  const entry = (label, value, note, extra = "") => el("div", { className: extra }, el("dt", { textContent: label }), el("dd", { textContent: value }), el("small", { textContent: note }));
   $("money").replaceChildren(
-    tile(total >= 0 ? "Lãi kỳ vọng" : "Lỗ kỳ vọng", money(total), `sau khi trừ ${money(chosen.length * plan.cost)} tiền gọi${waiting.length ? ", theo số ví dụ" : ""}`, total < 0),
-    tile("Khách giữ thêm được", nf2.format(kept), `trong ${nf.format(chosen.length)} cuộc, nếu tỉ lệ giữ đúng`),
-    tile("Doanh thu có nguy cơ mất", money(atRisk), `của nhóm được gọi, trong ${H} ngày`),
-    tile("Gọi đến người thứ", nf.format(worth), "thì còn đáng tiền gọi"),
+    entry(total >= 0 ? "Lãi kỳ vọng" : "Lỗ kỳ vọng", money(total), `sau khi trừ ${money(chosen.length * plan.cost)} tiền gọi${waiting.length ? ", theo số ví dụ" : ""}`, total < 0 ? "first bad" : "first"),
+    entry("Khách giữ thêm được", nf2.format(kept), `trong ${nf.format(chosen.length)} cuộc, nếu tỉ lệ giữ đúng`),
+    entry("Doanh thu có nguy cơ mất", money(atRisk), `của nhóm được gọi, trong ${H} ngày`),
+    entry("Gọi đến người thứ", nf.format(worth), "thì còn đáng tiền gọi"),
   );
   drawCurve(plan, worth);
   const notWorth = chosen.filter((c) => gainOf(c, plan) <= 0).length;
   $("list-title").textContent = notWorth
     ? `${nf.format(chosen.length)} khách đầu danh sách, trong đó ${nf.format(notWorth)} người không đáng gọi với các số này`
     : `${nf.format(chosen.length)} khách nên liên hệ`;
-  const label = `Chi năm qua quy ra ${H} ngày`;
-  $("th-value").textContent = label;
   $("value-note").textContent = `Xếp theo số tiền đang có nguy cơ mất (khả năng ngừng mua × chi năm qua quy ra ${H} ngày), nên khách lớn đứng trước dù khả năng đi của họ chưa phải cao nhất. Khách mới hơn một năm: tổng đã chi chia cho số ngày từ lần mua đầu (tính ít nhất ${H} ngày), rồi quy ra ${H} ngày; người mới mua một lần thì con số này chưa nói được gì về thói quen.`;
-  const rows = chosen.slice(0, 200).map((c, i) => {
-    const bar = el("span", { className: "bar" }, el("span", { style: `width:${c.p * 100}%` }));
-    const cell = (name, node) => { const td = el("td", {}, node); td.dataset.label = name; return td; };
-    const gain = gainOf(c, plan);
-    return el("tr", { className: gain > 0 ? "" : "nogain" },
-      cell("#", String(i + 1)), cell("Mã khách", el("b", { textContent: c.id })),
-      cell("Khả năng ngừng mua", el("span", { className: "risk" }, bar, pct(c.p))),
-      cell(label, money(c.value)), cell("Vì sao", reasons(c)),
-      cell("Lãi kỳ vọng", gain > 0 ? money(gain) : `${money(gain)} (không đáng gọi)`));
-  });
-  if (chosen.length > 200) rows.push(el("tr", {}, el("td", { colSpan: 6, textContent: `Còn ${nf.format(chosen.length - 200)} khách nữa trong tệp tải về.` })));
-  $("list").replaceChildren(...rows);
+  $("guide").textContent = chosen.length ? `${chosen[0].id} – ${chosen.at(-1).id}` : "";
+  drawList(chosen, plan);
   $("more").textContent = `Xem cả ${nf.format(chosen.length)} khách`;
   $("more").hidden = chosen.length <= 10;
   renderTrial(plan);
+}
+
+/** The directory: everyone to call is ringed, crossed-out names stay where they were, a few names follow. */
+function drawList(chosen, plan) {
+  const called = new Set(chosen.map((c) => c.id)), all = roll();
+  const until = chosen.length ? all.indexOf(chosen.at(-1)) + 1 : 0;
+  const columns = Math.max(1, Math.min(5, Math.floor($("list").clientWidth / 240)));
+  const shown = all.slice(0, Math.min(200, Math.max(until, Math.min(all.length, Math.ceil((until + columns) / columns) * columns))));
+  let fresh = 0, place = 0;
+  const entries = shown.map((c, k) => {
+    const gain = gainOf(c, plan), call = called.has(c.id), out = struck.has(c.id);
+    const b = el("button", { type: "button", className: `entry${call ? " called" : ""}${out ? " out" : ""}${gain > 0 ? "" : " nogain"}` });
+    b.setAttribute("aria-pressed", out);
+    b.innerHTML = `<span class="who"><span class="id"><b></b>${call ? ring(k) : ""}</span><i></i><strong>${pct(c.p)}</strong></span>${rhythm(c)}<span class="why"></span><span class="gain"></span>`;
+    b.querySelector("b").textContent = c.id;
+    b.querySelector(".why").textContent = out ? "Bạn đã gạch tên. Bấm lần nữa để đưa trở lại." : reasons(c);
+    if (!out) b.querySelector(".gain").append(
+      el("span", {}, `Chi quy ra ${state.horizon} ngày `, el("b", { textContent: money(c.value) })),
+      el("span", {}, `Lãi kỳ vọng${gain > 0 ? "" : ", không đáng gọi"} `, el("b", { textContent: money(gain) })));
+    b.querySelector("strong").setAttribute("aria-label", `khả năng ngừng mua ${pct(c.p)}`);
+    if (call) {
+      b.dataset.place = place += 1;
+      if (!circled.has(c.id)) b.querySelector(".ring").style.setProperty("--wait", `${Math.min(fresh++, 60) * 32}ms`), b.classList.add("fresh");
+    }
+    b.onclick = () => {
+      struck[out ? "delete" : "add"](c.id);
+      renderPlan();
+      $("list").querySelectorAll(".entry")[k]?.focus({ preventScroll: true });
+    };
+    return b;
+  });
+  circled = called;
+  const per = Math.ceil(entries.length / columns);
+  $("list").replaceChildren(...Array.from({ length: columns }, (_, i) => el("div", { className: "column" }, ...entries.slice(i * per, (i + 1) * per))));
+  if (until > 200) $("list").append(el("p", { className: "rest", textContent: `Còn ${nf.format(chosen.length - place)} khách nữa trong tệp tải về.` }));
 }
 
 /** The cautions an owner needs before acting on the list. */
@@ -203,7 +249,7 @@ function drawCurve(plan, worth) {
   if (!n) { $("curve-note").textContent = ""; return holder.replaceChildren(); }
   const sum = [0];
   for (const c of all) sum.push(sum[sum.length - 1] + gainOf(c, plan));
-  const W = Math.max(300, holder.clientWidth), H = 190, L = 8, R = 8, T = 22, B = 22;
+  const W = Math.max(260, holder.clientWidth), H = 170, L = 6, R = 10, T = 26, B = 22;
   const lo = Math.min(0, ...sum), hi = Math.max(0, ...sum), span = hi - lo || 1;
   const x = (i) => L + ((W - L - R) * i) / n, y = (v) => T + ((H - T - B) * (hi - v)) / span;
   const step = Math.max(1, Math.floor(n / 300));
@@ -215,12 +261,27 @@ function drawCurve(plan, worth) {
     <line class="zero" x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}"/>
     <polyline points="${points.join(" ")}"/>
     <line class="mark" x1="${x(k)}" x2="${x(k)}" y1="${T - 6}" y2="${H - B}"/>
-    <circle cx="${x(k)}" cy="${y(sum[k])}" r="4"/>
+    <circle cx="${x(k)}" cy="${y(sum[k])}" r="7"/>
     <text x="${x(k) + dx}" y="12" text-anchor="${anchor}">bạn gọi ${nf.format(k)}: ${money(sum[k])}</text>
     <text x="${L}" y="${H - 6}">0 khách</text>
-    <text x="${W - R}" y="${H - 6}" text-anchor="end">gọi hết ${nf.format(n)} khách: ${money(sum[n])}</text></svg>`;
+    <text x="${W - R}" y="${H - 6}" text-anchor="end">gọi hết ${nf.format(n)}: ${money(sum[n])}</text></svg>`;
+  // drag along the curve to choose how many to call
+  holder.onpointerdown = (e) => {
+    const box = holder.getBoundingClientRect();
+    const go = (ev) => {
+      const calls = Math.round(((ev.clientX - box.left - L) / (W - L - R)) * n);
+      $("plan").elements.calls.value = Math.min(n, Math.max(1, calls));
+      renderPlan();
+    };
+    const stop = () => (removeEventListener("pointermove", go), removeEventListener("pointerup", stop), removeEventListener("pointercancel", stop));
+    e.preventDefault();
+    go(e);
+    addEventListener("pointermove", go);
+    addEventListener("pointerup", stop);
+    addEventListener("pointercancel", stop);
+  };
   $("curve-note").textContent = worth
-    ? `Lãi cộng dồn cao nhất khi gọi ${nf.format(worth)} khách đầu danh sách; gọi thêm nữa thì mỗi cuộc tốn hơn thu.`
+    ? `Lãi cộng dồn cao nhất khi gọi ${nf.format(worth)} khách đầu danh sách; gọi thêm nữa thì mỗi cuộc tốn hơn thu. Kéo trên đường này để đổi số cuộc gọi.`
     : "Với các số này, không cuộc gọi nào đáng tiền: chi phí cao hơn phần lãi kỳ vọng giữ được.";
 }
 
@@ -243,11 +304,26 @@ function renderGroups() {
     const spendShare = list.reduce((a, c) => a + c.spend365, 0) / totalSpend;
     return { list, r, v, s, name: `${when}, ${often}, ${much}`, advice, spendShare, risk: list.reduce((a, c) => a + c.p, 0) / list.length };
   }).sort((a, b) => b.spendShare - a.spendShare);
-  box.replaceChildren(...found.map((g) => el("article", {},
-    el("h3", { textContent: g.name }),
-    el("p", { className: "big", textContent: `${nf.format(g.list.length)} khách · ${pct(g.spendShare)} doanh thu năm qua` }),
-    el("p", { textContent: `Một người điển hình: mua ${nf.format(g.v)} ngày, chi ${money(g.s)} trong năm qua, lần cuối ${nf.format(g.r)} ngày trước. Khả năng ngừng mua trung bình ${pct(g.risk)}.` }),
-    el("p", { className: "advice", textContent: g.advice }))));
+  box.replaceChildren(...found.map((g, i) => {
+    const ad = el("article", { className: i ? "" : "lead-ad" },
+      el("h3", { textContent: g.name }),
+      el("p", { className: "big", textContent: `${nf.format(g.list.length)} khách · ${pct(g.spendShare)} doanh thu năm qua` }));
+    ad.style.flexGrow = Math.max(1, Math.round(g.spendShare * 10));
+    ad.insertAdjacentHTML("beforeend", months(g.list));
+    ad.append(
+      el("p", { textContent: `Một người điển hình: mua ${nf.format(g.v)} ngày, chi ${money(g.s)} trong năm qua, lần cuối ${nf.format(g.r)} ngày trước. Khả năng ngừng mua trung bình ${pct(g.risk)}.` }),
+      el("p", { className: "advice", textContent: g.advice }));
+    return ad;
+  }));
+}
+
+/** Share of a group's customers who bought in each of the last 24 spells of 30 days. */
+function months(list) {
+  const count = new Array(24).fill(0);
+  for (const c of list) for (const k of new Set(c.days.map((d) => 23 - Math.floor((state.lastDay - d) / 30)))) if (k >= 0) count[k]++;
+  const top = Math.max(...count, 1);
+  return `<svg class="months" viewBox="0 0 240 44" preserveAspectRatio="none" role="img" aria-label="Phần khách của nhóm có mua, từng 30 ngày trong hai năm; cao nhất ${pct(top / list.length)}">${
+    count.map((v, k) => `<rect x="${k * 10 + 1}" y="${(43 - (v / top) * 42).toFixed(1)}" width="7" height="${((v / top) * 42 + 1).toFixed(1)}"/>`).join("")}</svg><small>Phần khách có mua, từng 30 ngày trong hai năm; cột cao nhất là ${pct(top / list.length)}.</small>`;
 }
 
 function renderTrust() {
@@ -256,12 +332,15 @@ function renderTrust() {
   if (!test.mean) {
     $("trust-lead").textContent = `Lịch sử đơn hàng còn ngắn (${nf.format(state.lastDay - state.firstDay + 1)} ngày), chưa đủ để thử lại trên quá khứ. Trang dùng ${METHOD.bgnbd}, cách không cần học từ quá khứ có nhãn. Hãy coi các xác suất là ước lượng chưa được kiểm trên cửa hàng của bạn.`;
     table.replaceChildren();
+    $("hundred").replaceChildren();
     $("trust-note").textContent = "";
     return;
   }
   const best = test.mean[test.chosen];
   const share = test.folds.reduce((s, f) => s + f.gone / f.customers, 0) / test.folds.length;
   $("trust-lead").textContent = `Trang đã quay về ${test.folds.length} thời điểm trong quá khứ của chính tệp này, chỉ cho mỗi cách nhìn dữ liệu trước đó, rồi đếm ${horizon} ngày sau ai không mua (riêng con số ${horizon} ngày được chọn từ hai phần ba đầu của tệp). Trong 100 khách bị cách đang dùng (${METHOD[test.chosen]}) cho là dễ đi nhất, trung bình ${nf.format(best.gone_among_100 * 100)} người đã đi thật (chọn bừa thì được ${nf.format(share * 100)}). Danh sách gọi thì xếp theo tiền, nên trong 100 khách đầu danh sách chỉ ${nf.format(best.gone_among_calls * 100)} người đi thật: phần còn lại là khách lớn vẫn quay lại.`;
+  const hundred = (label, v) => el("p", {}, el("b", { textContent: nf.format(v * 100) }), el("span", { textContent: label }), el("i", { style: `--n:${Math.round(v * 100)}%` }));
+  $("hundred").replaceChildren(hundred("trong 100 khách trang cho là dễ đi nhất đã đi thật", best.gone_among_100), hundred("trong 100 khách chọn bừa đã đi", share));
   const titles = ["Cách chọn", "Xếp hạng đúng (PR-AUC)", "Sai số xác suất (Brier)", "Người đi thật trong 100 dễ đi nhất", "Người đi thật trong 100 cuộc gọi", "Tiền chạm tới bằng 100 cuộc"];
   const row = (cells, props = {}, tag = "td") => el("tr", props, ...cells.map((c, j) => {
     const node = el(tag, { textContent: c });
@@ -290,6 +369,8 @@ function renderTrial(plan) {
   const { group, everyone, worth, keep, after } = trialData(plan);
   const n = trialSize(keep, after), H = state.horizon;
   const p = $("trial-size");
+  $("half-call").textContent = `${nf.format(Math.ceil(group.length / 2))} khách`;
+  $("half-not").textContent = `${nf.format(Math.floor(group.length / 2))} khách`;
   const who = everyone
     ? `Với các số này chỉ có ${nf.format(worth)} khách đáng gọi, nên phép tính và tệp chia nhóm lấy cả ${nf.format(group.length)} khách, kể cả khách không đáng gọi.`
     : `Phép thử lấy ${nf.format(group.length)} khách đáng gọi.`;
@@ -397,10 +478,11 @@ for (const id of ["columns", "columns-now"]) $(id).onsubmit = (e) => {
   ticket++;
   run();
 };
-$("more").onclick = () => { document.querySelector(".calls").classList.add("all"); $("more").classList.add("done"); };
+$("more").onclick = () => { $("list").classList.add("all"); $("more").classList.add("done"); };
 $("repeat").onchange = renderPlan;
 $("plan").oninput = (e) => { touched.add(e.target.name); renderPlan(); };
 $("plan").onsubmit = (e) => e.preventDefault();
 $("horizon").onchange = () => { ticket++; run(); };
-addEventListener("resize", () => state && drawCurve(planValues(), pool().filter((c) => gainOf(c, planValues()) > 0).length));
+let wide = innerWidth;
+addEventListener("resize", () => innerWidth !== wide && ((wide = innerWidth), renderPlan()));
 sample();

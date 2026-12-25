@@ -2,12 +2,12 @@
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
-BASE = "html=0;fontFamily=Helvetica;fontSize=15;fontColor=#1c2147;strokeColor=#2b3a8f;strokeWidth=1.5;fillColor=#ffffff;"
+BASE = "html=0;fontFamily=Helvetica;fontSize=15;fontColor=#15130a;strokeColor=#1b36c8;strokeWidth=1.5;fillColor=#ffffff;"
 KIND = {"person": "shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;", "file": "shape=document;boundedLbl=1;size=0.18;",
-        "store": "shape=cylinder3;boundedLbl=1;size=10;", "model": "shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;size=16;fillColor=#eceefa;",
-        "step": "rounded=1;arcSize=12;", "screen": "rounded=1;arcSize=8;fillColor=#fbefe9;strokeColor=#b3421c;",
-        "card": "shape=note;size=14;fillColor=#fff6da;",
-        "zone": "rounded=1;arcSize=4;dashed=1;fillColor=none;strokeColor=#8b8fa8;verticalAlign=top;align=left;spacingLeft=10;fontStyle=1;"}
+        "store": "shape=cylinder3;boundedLbl=1;size=10;", "model": "shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;size=16;fillColor=#fff6bf;",
+        "step": "rounded=1;arcSize=12;", "screen": "rounded=1;arcSize=8;fillColor=#e6eaff;strokeColor=#1b36c8;",
+        "card": "shape=note;size=14;fillColor=#ffe64f;",
+        "zone": "rounded=1;arcSize=4;dashed=1;fillColor=none;strokeColor=#6b6650;verticalAlign=top;align=left;spacingLeft=10;fontStyle=1;"}
 NODES = [
     ("z1", "zone", "Once, offline: two public datasets", 10, 10, 960, 130),
     ("z2", "zone", "In the shop owner's browser (a Web Worker; the file is never uploaded)", 10, 176, 960, 340),
@@ -27,7 +27,7 @@ EDGES = [("data", "dev", R + L, []), ("dev", "card", R + L, []), ("card", "last"
          ("back", "pick", R + L, []), ("pick", "score", D + U, [(825, 314), (582, 314)]), ("score", "list", R + L, []), ("groups", "show", R + L, [])]
 cells = [f'<mxCell id="{i}" value={quoteattr(v).replace(chr(10), "&#10;")} style={quoteattr(BASE + KIND[k])} vertex="1" parent="1"><mxGeometry x="{x}" y="{y}" width="{w}" height="{h}" as="geometry"/></mxCell>'
          for i, k, v, x, y, w, h in NODES]
-EDGE = "rounded=1;html=0;strokeColor=#55596f;strokeWidth=1.3;endArrow=block;endSize=5;"
+EDGE = "rounded=1;html=0;strokeColor=#4a4636;strokeWidth=1.3;endArrow=block;endSize=5;"
 for n, (a, b, ends, corners) in enumerate(EDGES):
     points = '<Array as="points">' + "".join(f'<mxPoint x="{x}" y="{y}"/>' for x, y in corners) + "</Array>" if corners else ""
     cells.append(f'<mxCell id="w{n}" style="{EDGE}{ends}" edge="1" parent="1" source="{a}" target="{b}"><mxGeometry relative="1" as="geometry">{points}</mxGeometry></mxCell>')

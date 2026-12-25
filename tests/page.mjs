@@ -46,7 +46,7 @@ for (const width of [1440, 390]) {
   assert.equal(got.test.chosen, expected.test.chosen);
   assert.deepEqual(got.customers.map((c) => c.id), expected.customers.map((c) => c.id));
   assert.ok(Math.max(...got.customers.map((c, i) => Math.abs(c.p - expected.customers[i].p))) < 1e-9);
-  assert.equal(await page.locator("#list tr").count(), 30);
+  assert.equal(await page.locator("#list .called .ring").count(), 30);
   assert.ok(await page.locator("#groups article").count() >= 3);
   await noSideScroll(page, `sample at ${width}`);
   measured[`sample_seconds_${width}`] = got.seconds;
@@ -55,7 +55,7 @@ for (const width of [1440, 390]) {
   await page.fill("input[name=save]", "30");
   assert.notEqual(await page.textContent("#money"), before);
   await page.fill("input[name=calls]", "50");
-  assert.equal(await page.locator("#list tr").count(), 50);
+  assert.equal(await page.locator("#list .called .ring").count(), 50);
   for (const [button, rows] of [["#download", 51], ["#trial-download", null]]) {
     const [file] = await Promise.all([page.waitForEvent("download"), page.click(button)]);
     const lines = readFileSync(await file.path(), "utf8").split("\r\n");
@@ -66,6 +66,34 @@ for (const width of [1440, 390]) {
 }
 
 const page = await fresh(1440);
+{ // crossing a name out: it stays in its place without a ring, the next one is ringed, and the file leaves it out
+  const names = () => page.evaluate(() => [...document.querySelectorAll("#list .called b:first-child")].filter((b) => b.closest(".id")).map((b) => b.textContent));
+  const before = await names(), money = await page.textContent("#money");
+  await page.locator("#list .entry").first().click();
+  assert.equal(await page.locator("#list .entry").first().getAttribute("aria-pressed"), "true");
+  const after = await names();
+  assert.deepEqual(after.slice(0, -1), before.slice(1));
+  assert.ok(!before.includes(after.at(-1)));
+  assert.notEqual(await page.textContent("#money"), money);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+  assert.ok(!readFileSync(await file.path(), "utf8").includes(`,${before[0]},`));
+  await page.keyboard.press("Tab");
+  await page.locator("#list .entry").first().press("Enter");
+  assert.deepEqual(await names(), before);
+  // dragging along the curve sets the number of calls
+  await page.locator("#curve").scrollIntoViewIfNeeded();
+  const box = await page.locator("#curve").boundingBox();
+  await page.mouse.move(box.x + 20, box.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + 80, { steps: 4 });
+  await page.mouse.up();
+  const calls = Number(await page.inputValue("input[name=calls]")), n = expected.customers.length;
+  assert.ok(Math.abs(calls - n / 2) < n * 0.03, `half way along the curve gave ${calls} of ${n}`);
+  assert.match(await page.textContent("#list"), /khách nữa trong tệp tải về/);
+  // the strip shows every purchase of the last two years
+  const first = expected.customers[0];
+  assert.equal(await page.locator("#list .entry").first().locator(".rhythm rect:not(.missed)").count(), first.days.filter((d) => d > expected.lastDay - 730).length);
+}
 // Vietnamese headers, semicolons, day-first dates, dots in money
 assert.equal(await drop(page, "vn.csv", readFileSync(join(WEB, "data", "tep-thu.csv"))), "ok");
 assert.match(await page.textContent("#summary"), /10 dòng từ 05\/01\/2025 đến 31\/12\/2025, 3 khách/);
